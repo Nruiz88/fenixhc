@@ -362,10 +362,10 @@ export const MANUAL: SeccionManual[] = [
         modulo: 'pagos',
         pasos: [
           { texto: 'En «Pagos de cuotas», presioná «Registrar pago».' },
-          { texto: 'Elegí la familia.' },
+          { texto: 'Elegí la familia y el tipo de socio.' },
           { texto: 'Elegí el mes y el año.' },
           {
-            texto: 'Revisá el monto: viene precargado con el valor de la cuota.',
+            texto: 'Revisá el monto: viene precargado con el valor de la cuota de ese tipo de socio.',
             nota: 'Se puede cambiar si hace falta, por ejemplo si negociaron un mes.',
           },
           { texto: 'Presioná «Aprobar pago».' },
@@ -385,8 +385,8 @@ export const MANUAL: SeccionManual[] = [
         pasos: [
           { texto: 'Entrá a «Configuración» y elegí la pestaña «Cuotas y vencimientos».' },
           {
-            texto: 'En «Monto de la cuota» editás el precio base y presionás «Guardar cambios».',
-            nota: 'Ese valor es el que se precarga al registrar un pago.',
+            texto: 'En «Monto de la cuota» editás el precio de cada tipo de socio (cadete, activo y benefactor) y presionás «Guardar cambios».',
+            nota: 'Ese valor es el que se precarga al emitir cuotas y al registrar un pago, según el tipo que elijas.',
           },
           {
             texto: 'En «Recargo por atraso» vas a ver los tramos: día del mes y porcentaje.',
@@ -402,7 +402,7 @@ export const MANUAL: SeccionManual[] = [
         avisos: [
           'El día se cuenta sobre el mes SIGUIENTE al de la cuota. La cuota de marzo se vence el 10 de abril. Es lo que más confunde cuando uno empieza.',
           'Cambiar el recargo NO cambia lo ya cobrado: solo afecta a las cuotas pendientes.',
-          'Cambiar el monto base tampoco modifica las cuotas ya emitidas. Solo cambia el valor que se precarga la próxima vez.',
+          'Cambiar el monto de un tipo de socio tampoco modifica las cuotas ya emitidas. Solo cambia el valor que se precarga la próxima vez.',
           'Solo el presidente y el administrador pueden cambiar estos números.',
         ],
       },

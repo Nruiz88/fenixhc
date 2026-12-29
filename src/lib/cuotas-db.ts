@@ -1,5 +1,8 @@
 import { query, uuid } from './db';
-import type { ConfigCuotas, Vencimiento } from './cuotas';
+import {
+  ETIQUETA_TIPO_SOCIO, TIPOS_SOCIO,
+  type ConfigCuotas, type MontosPorTipo, type TipoSocio, type Vencimiento,
+} from './cuotas';
 
 // Acceso a datos de la configuración de cuotas.
 //
@@ -7,14 +10,22 @@ import type { ConfigCuotas, Vencimiento } from './cuotas';
 // importan los componentes de cliente, que se llevarían el driver de MySQL
 // entero al navegador si esta parte estuviera ahí adentro.
 
-const META_CONFIG: Record<string, string> = {
-  cuota_monto_base: 'Monto mensual de la cuota, antes de recargo',
-  cuota_mes_vencimiento_dia: 'Día del mes siguiente en que vence la cuota sin recargo',
+/**
+ * Clave de `configuracion_club` donde vive el valor de cada tipo.
+ *
+ * El benefactor conserva `cuota_monto_base`, la clave que ya existía: todas
+ * las cuotas emitidas hasta ahora son de ese tipo, así que el precio que el
+ * club tenía cargado sigue valiendo sin migrar nada.
+ */
+const CLAVE_MONTO: Record<TipoSocio, string> = {
+  benefactor: 'cuota_monto_base',
+  cadete: 'cuota_monto_cadete',
+  activo: 'cuota_monto_activo',
 };
 
 /** Configuración usada si la migración 06 todavía no se aplicó. */
 const POR_DEFECTO: ConfigCuotas = {
-  montoBase: 75000,
+  montos: { cadete: 75000, activo: 75000, benefactor: 75000 },
   vencimientos: [
     { id: 'def-10', dia: 10, porcentaje: 5, etiqueta: 'Vence el día 10: +5%', activo: true, orden: 1 },
     { id: 'def-20', dia: 20, porcentaje: 10, etiqueta: 'Vence el día 20: +10%', activo: true, orden: 2 },
@@ -30,7 +41,8 @@ export async function leerConfigCuotas(): Promise<ConfigCuotas> {
     // camino para calcular un recargo.
     query<{ clave: string; valor: string }>(
       `SELECT clave, valor FROM configuracion_club
-        WHERE clave IN ('cuota_monto_base', 'cuota_mes_vencimiento_dia')`
+        WHERE clave IN (${TIPOS_SOCIO.map(() => '?').join(',')})`,
+      TIPOS_SOCIO.map((t) => CLAVE_MONTO[t])
     ),
     query<Vencimiento>(
       'SELECT id, dia, porcentaje, etiqueta, activo, orden FROM vencimientos_cuota ORDER BY dia ASC'
@@ -39,8 +51,13 @@ export async function leerConfigCuotas(): Promise<ConfigCuotas> {
 
   const mapa = new Map(filas.map((f) => [f.clave, f.valor]));
 
+  // Un tipo sin valor propio cobra lo mismo que el benefactor, que es el precio
+  // único que regía antes de separar los montos.
+  const base = Number(mapa.get(CLAVE_MONTO.benefactor) ?? POR_DEFECTO.montos.benefactor) || 0;
+  const montoDe = (tipo: TipoSocio) => Number(mapa.get(CLAVE_MONTO[tipo]) ?? base) || 0;
+
   return {
-    montoBase: Number(mapa.get('cuota_monto_base') ?? POR_DEFECTO.montoBase) || 0,
+    montos: { cadete: montoDe('cadete'), activo: montoDe('activo'), benefactor: base },
     vencimientos: vencs.length ? vencs : POR_DEFECTO.vencimientos,
   };
 }
@@ -61,12 +78,22 @@ export async function leerConfigCuotasSegura(): Promise<ConfigCuotas> {
   }
 }
 
-/** Guarda solo el monto base. */
-export async function guardarMontoBase(montoBase: number) {
+/**
+ * Guarda el valor de la cuota de cada tipo de socio.
+ *
+ * Van los tres en una sola sentencia para que un corte a mitad de camino no
+ * deje un tipo con el precio nuevo y otro con el viejo.
+ */
+export async function guardarMontos(montos: MontosPorTipo) {
   await query(
-    `INSERT INTO configuracion_club (clave, valor, descripcion) VALUES (?, ?, ?)
+    `INSERT INTO configuracion_club (clave, valor, descripcion)
+     VALUES ${TIPOS_SOCIO.map(() => '(?, ?, ?)').join(', ')}
      ON DUPLICATE KEY UPDATE valor = VALUES(valor), descripcion = VALUES(descripcion)`,
-    ['cuota_monto_base', String(montoBase), META_CONFIG.cuota_monto_base]
+    TIPOS_SOCIO.flatMap((t) => [
+      CLAVE_MONTO[t],
+      String(montos[t]),
+      `Monto mensual de la cuota del socio ${ETIQUETA_TIPO_SOCIO[t].toLowerCase()}, antes de recargo`,
+    ])
   );
 }
 

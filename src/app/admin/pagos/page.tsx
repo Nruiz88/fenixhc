@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { money, mesNombre, fecha, periodo as fmtPeriodo } from '@/lib/format';
 import { mysqlDateTime } from '@/lib/dates';
 import { useConfigCuotas } from '@/lib/useConfigCuotas';
-import { aplicarBeca } from '@/lib/cuotas';
+import { aplicarBeca, ETIQUETA_TIPO_SOCIO, TIPOS_SOCIO, type TipoSocio } from '@/lib/cuotas';
 import { PageHeader, StatCard, Panel, EmptyState, StatusPill, Toolbar, Hint, tonoEstadoCuota } from '@/components/admin/ui';
 import { Confirmar } from '@/components/admin/confirmar';
 import { DesgloseCuota, PillRecargo } from '@/components/admin/cuota';
@@ -24,7 +24,13 @@ type Filtro = 'todas' | 'pendiente' | 'pagada' | 'rechazada';
 
 const SIN_SEL = '__sin_seleccion__';
 
+// Casi todas las cuotas del club son de benefactor: es el valor de arranque.
+const TIPO_INICIAL: TipoSocio = 'benefactor';
+
+const OPCIONES_TIPO = TIPOS_SOCIO.map((t) => ({ value: t, label: ETIQUETA_TIPO_SOCIO[t] }));
+
 const FORM_VACIO = {
+  tipo_socio: TIPO_INICIAL as TipoSocio,
   familia_id: '',
   mes: String(new Date().getMonth() + 1),
   anio: String(new Date().getFullYear()),
@@ -33,6 +39,7 @@ const FORM_VACIO = {
 };
 
 const EMITIR_VACIO = {
+  tipo_socio: TIPO_INICIAL as TipoSocio,
   familia_id: '',
   mes: String(new Date().getMonth() + 1),
   anio: String(new Date().getFullYear()),
@@ -231,9 +238,9 @@ export default function AdminPagos() {
     await cargar();
   }
 
-  /** Abre el alta de pago con el monto base que definió la administración. */
+  /** Abre el alta de pago con el valor que definió la administración. */
   function abrirAlta() {
-    setForm({ ...FORM_VACIO, monto: config ? String(config.montoBase) : '' });
+    setForm({ ...FORM_VACIO, monto: config ? String(config.montos[TIPO_INICIAL]) : '' });
     setAsignarAbierto(true);
   }
 
@@ -241,32 +248,42 @@ export default function AdminPagos() {
   const becaSeleccionada = Number(familiaSeleccionada?.beca_porcentaje ?? 0);
 
   /**
-   * Al elegir la familia se completa el monto con la beca ya aplicada.
+   * Al elegir la familia o el tipo de socio se completa el monto con el valor
+   * de ese tipo y la beca ya aplicada.
    *
    * El alta manual registra una cuota pagada. Si el jugador tiene beca, cobrar
    * el precio de lista sería un error difícil de ver después, porque la cuota
    * queda saldada y nadie vuelve a mirarla.
    */
-  function elegirFamiliaPago(valor: string) {
-    const familiaId = valor === SIN_SEL ? '' : (valor ?? '');
+  function completarPago(familiaId: string, tipo: TipoSocio) {
     const familia = familias.find((f) => f.id === familiaId);
     const beca = Number(familia?.beca_porcentaje ?? 0);
-    const base = Number(config?.montoBase ?? 0);
+    const base = Number(config?.montos[tipo] ?? 0);
 
     setForm((f) => ({
       ...f,
       familia_id: familiaId,
+      tipo_socio: tipo,
       monto: base > 0 ? String(aplicarBeca(base, beca).monto) : f.monto,
     }));
   }
 
-  /** Abre la emisión de cuotas pendientes con el monto base configurado. */
+  /** Al cambiar el tipo en la emisión se precarga su valor configurado. */
+  function elegirTipoEmision(tipo: TipoSocio) {
+    setEmitirForm((f) => ({
+      ...f,
+      tipo_socio: tipo,
+      monto: config ? String(config.montos[tipo]) : f.monto,
+    }));
+  }
+
+  /** Abre la emisión de cuotas pendientes con el valor configurado. */
   function abrirEmision() {
     setEmitirModo('una');
     setEmitirForm({
       ...EMITIR_VACIO,
       familia_id: familias[0]?.id ?? '',
-      monto: config ? String(config.montoBase) : '',
+      monto: config ? String(config.montos[TIPO_INICIAL]) : '',
     });
     setEmitirAbierto(true);
   }
@@ -296,6 +313,7 @@ export default function AdminPagos() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           modo: emitirModo,
+          tipoSocio: emitirForm.tipo_socio,
           familiaId: emitirModo === 'una' ? emitirForm.familia_id : undefined,
           mes: Number(emitirForm.mes),
           anio: Number(emitirForm.anio),
@@ -368,11 +386,11 @@ export default function AdminPagos() {
       monto,
       // El precio de lista queda guardado aunque la cuota ya esté pagada: es
       // lo que permite mostrar cuánto se descontó por la beca.
-      monto_lista: becaSeleccionada > 0 ? Number(config?.montoBase ?? monto) : monto,
+      monto_lista: becaSeleccionada > 0 ? Number(config?.montos[form.tipo_socio] ?? monto) : monto,
       beca_porcentaje: becaSeleccionada,
       estado: 'pagada',
       fecha_pago: mysqlDateTime(),
-      tipo_socio: 'benefactor',
+      tipo_socio: form.tipo_socio,
       metodo_pago: form.metodo,
     });
     setGuardando(false);
@@ -759,7 +777,7 @@ export default function AdminPagos() {
               <Label htmlFor="familia">Familia *</Label>
               <Select
                 value={form.familia_id || SIN_SEL}
-                onValueChange={(v) => elegirFamiliaPago(v ?? '')}
+                onValueChange={(v) => completarPago(!v || v === SIN_SEL ? '' : v, form.tipo_socio)}
                 items={opcionesFamilia}
               >
                 <SelectTrigger id="familia"><SelectValue placeholder="Elegí la familia" /></SelectTrigger>
@@ -782,6 +800,22 @@ export default function AdminPagos() {
                   el descuento y la cuota no lleva recargo.
                 </p>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tipo-socio">Tipo de socio *</Label>
+              <Select
+                value={form.tipo_socio}
+                onValueChange={(v) => v && completarPago(form.familia_id, v as TipoSocio)}
+                items={OPCIONES_TIPO}
+              >
+                <SelectTrigger id="tipo-socio"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {OPCIONES_TIPO.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -882,6 +916,22 @@ export default function AdminPagos() {
               </div>
             )}
 
+            <div className="space-y-1.5">
+              <Label htmlFor="emitir-tipo-socio">Tipo de socio *</Label>
+              <Select
+                value={emitirForm.tipo_socio}
+                onValueChange={(v) => v && elegirTipoEmision(v as TipoSocio)}
+                items={OPCIONES_TIPO}
+              >
+                <SelectTrigger id="emitir-tipo-socio"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {OPCIONES_TIPO.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="emitir-mes">Mes *</Label>
@@ -930,9 +980,9 @@ export default function AdminPagos() {
 
             <div className="rounded-lg border border-info/25 bg-info/10 px-3 py-2 text-xs text-info">
               {emitirModo === 'una'
-                ? `Se emite 1 cuota de ${money(Number(emitirForm.monto) || 0)} para ${mesNombre(Number(emitirForm.mes))} ${emitirForm.anio}.`
-                : `Se emiten hasta ${familias.length} cuotas de ${money(Number(emitirForm.monto) || 0)} c/u para ${mesNombre(Number(emitirForm.mes))} ${emitirForm.anio}.`}
-              {' '}Las que ya existan se omiten. A los jugadores con beca se les aplica
+                ? `Se emite 1 cuota de socio ${ETIQUETA_TIPO_SOCIO[emitirForm.tipo_socio].toLowerCase()} de ${money(Number(emitirForm.monto) || 0)} para ${mesNombre(Number(emitirForm.mes))} ${emitirForm.anio}.`
+                : `Se emiten hasta ${familias.length} cuotas de socio ${ETIQUETA_TIPO_SOCIO[emitirForm.tipo_socio].toLowerCase()} de ${money(Number(emitirForm.monto) || 0)} c/u para ${mesNombre(Number(emitirForm.mes))} ${emitirForm.anio}.`}
+              {' '}Las que ya existan se omiten{emitirModo === 'todas' ? ': si alguna familia paga como otro tipo de socio, emitila antes con «Una familia»' : ''}. A los jugadores con beca se les aplica
               el descuento automáticamente y no pagan recargo.
             </div>
 

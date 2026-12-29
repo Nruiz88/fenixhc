@@ -319,7 +319,10 @@ Migración `mariadb/06_configuracion_cuota.sql`. Se edita en
 Antes el monto estaba fijo en $75.000, hardcodeado en `admin/pagos/page.tsx`.
 Ahora:
 
-- `configuracion_club` guarda el monto base (`cuota_monto_base`).
+- `configuracion_club` guarda el monto de cada tipo de socio:
+  `cuota_monto_base` (benefactor), `cuota_monto_cadete` y `cuota_monto_activo`.
+  Los dos últimos se crean al guardar desde la pantalla; mientras no existan,
+  esos tipos cobran lo mismo que el benefactor. No hace falta migración.
 - `vencimientos_cuota` guarda los tramos: día del mes y porcentaje.
   Vienen tres por defecto: día 10 → +5%, día 20 → +10%, día 30 → +20%.
 - `cuotas.monto_pagado` guarda lo que efectivamente entró en caja. Es NULL
@@ -353,7 +356,9 @@ driver de MySQL se iría al bundle del navegador.
 En `/admin/pagos`, arriba a la derecha, está **Emitir cuotas**. Permite:
 
 - Emitir para **una familia** o para **todas las familias**.
-- Elegir mes, año y monto por cuota (se precarga el monto base configurado).
+- Elegir tipo de socio, mes, año y monto por cuota (se precarga el valor
+  configurado para ese tipo). Con «todas» el tipo elegido va a todas: las
+  familias de otro tipo se emiten antes, de a una.
 - Crear las cuotas en estado `pendiente`, para que aparezcan en el portal del
   socio y puedan pagarse por transferencia o MercadoPago.
 

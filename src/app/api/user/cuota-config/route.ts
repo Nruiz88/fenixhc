@@ -25,7 +25,7 @@ export async function GET() {
 
     return NextResponse.json({
       data: {
-        montoBase: config.montoBase,
+        montos: config.montos,
         // El portal esconde el botón de pago online si no hay credenciales
         // cargadas: es mejor no ofrecer algo que va a fallar al hacer clic.
         pagoOnlineHabilitado,

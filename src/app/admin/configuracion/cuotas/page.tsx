@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { money, percent } from '@/lib/format';
+import { ETIQUETA_TIPO_SOCIO, TIPOS_SOCIO, type TipoSocio } from '@/lib/cuotas';
+import { olvidarConfigCuotas } from '@/lib/useConfigCuotas';
 import { PageHeader, Panel, EmptyState, Hint } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,12 +20,22 @@ interface VencimientoForm {
   activo: boolean;
 }
 
+/** Los montos se editan como texto: un campo a medio borrar no es un número. */
+type MontosForm = Record<TipoSocio, string>;
+
+const MONTOS_VACIO: MontosForm = { cadete: '', activo: '', benefactor: '' };
+
+function montoValido(texto: string): boolean {
+  const n = Number(texto);
+  return Number.isFinite(n) && n > 0;
+}
+
 const NOMBRES_MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
 export default function AdminConfiguracionCuotas() {
-  const [montoBase, setMontoBase] = useState('');
+  const [montos, setMontos] = useState<MontosForm>(MONTOS_VACIO);
   const [vencimientos, setVencimientos] = useState<VencimientoForm[]>([]);
-  const [original, setOriginal] = useState<{ montoBase: string; vencimientos: VencimientoForm[] } | null>(null);
+  const [original, setOriginal] = useState<{ montos: MontosForm; vencimientos: VencimientoForm[] } | null>(null);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [aRestablecer, setARestablecer] = useState(false);
@@ -48,9 +60,15 @@ export default function AdminConfiguracionCuotas() {
         activo: !!x.activo,
       }));
 
-      setMontoBase(String(json.data.montoBase));
+      const m: MontosForm = {
+        cadete: String(json.data.montos.cadete),
+        activo: String(json.data.montos.activo),
+        benefactor: String(json.data.montos.benefactor),
+      };
+
+      setMontos(m);
       setVencimientos(v);
-      setOriginal({ montoBase: String(json.data.montoBase), vencimientos: v });
+      setOriginal({ montos: m, vencimientos: v });
     } catch (err: any) {
       toast.error('No se pudo cargar la configuración', { description: err.message });
     } finally {
@@ -60,8 +78,10 @@ export default function AdminConfiguracionCuotas() {
 
   useEffect(() => { cargar(); }, []);
 
-  const montoNum = Number(montoBase);
-  const montoValido = Number.isFinite(montoNum) && montoNum > 0;
+  const montosValidos = TIPOS_SOCIO.every((t) => montoValido(montos[t]));
+  // Los ejemplos de recargo usan la cuota del benefactor, el tipo más común.
+  const montoEjemplo = Number(montos.benefactor);
+  const ejemploValido = montoValido(montos.benefactor);
   const diasUnicos = new Set(vencimientos.map((v) => v.dia)).size === vencimientos.length;
   const vencimientosValidos = vencimientos.every(
     (v) => v.dia >= 1 && v.dia <= 31 && v.porcentaje >= 0 && v.porcentaje <= 100
@@ -69,17 +89,17 @@ export default function AdminConfiguracionCuotas() {
 
   const hayCambios =
     !!original &&
-    (montoBase !== original.montoBase ||
+    (TIPOS_SOCIO.some((t) => montos[t] !== original.montos[t]) ||
       JSON.stringify(vencimientos) !== JSON.stringify(original.vencimientos));
 
   /** Ejemplo en vivo: cuánto se le cobraría hoy a una cuota vencida en cada hito. */
   function ejemploTotal(dia: number, porcentaje: number): number {
-    if (!montoValido) return 0;
-    return Math.round(montoNum * (1 + porcentaje / 100) * 100) / 100;
+    if (!ejemploValido) return 0;
+    return Math.round(montoEjemplo * (1 + porcentaje / 100) * 100) / 100;
   }
 
   async function guardar() {
-    if (!montoValido) { toast.error('El monto tiene que ser un número mayor a cero'); return; }
+    if (!montosValidos) { toast.error('El monto de cada tipo de socio tiene que ser un número mayor a cero'); return; }
     if (!diasUnicos) { toast.error('No puede haber dos vencimientos el mismo día'); return; }
     if (!vencimientosValidos) { toast.error('Revisá los días (1-31) y los porcentajes (0-100)'); return; }
 
@@ -89,7 +109,11 @@ export default function AdminConfiguracionCuotas() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          montoBase: montoNum,
+          montos: {
+            cadete: Number(montos.cadete),
+            activo: Number(montos.activo),
+            benefactor: Number(montos.benefactor),
+          },
           vencimientos: vencimientos.map((v, i) => ({
             id: v.id,
             dia: v.dia,
@@ -105,6 +129,7 @@ export default function AdminConfiguracionCuotas() {
 
       // Se recarga para traer los ids de los hitos nuevos: el backend los
       // genera, y sin ellos el próximo guardado los borraría por no coincidir.
+      olvidarConfigCuotas();
       await cargar();
       toast.success('Configuración guardada', {
         description: 'El recargo se recalcula solo en las cuotas pendientes. Las ya cobradas no cambian.',
@@ -118,7 +143,7 @@ export default function AdminConfiguracionCuotas() {
 
   function restablecer() {
     if (!original) return;
-    setMontoBase(original.montoBase);
+    setMontos(original.montos);
     setVencimientos(original.vencimientos);
     setARestablecer(false);
     toast.success('Se restauraron los valores guardados. No se guardó nada todavía.');
@@ -140,9 +165,9 @@ export default function AdminConfiguracionCuotas() {
     <div className="space-y-6">
       <PageHeader
         title="Cuotas y vencimientos"
-        description="El precio de la cuota y el recargo por atraso."
+        description="El precio de la cuota de cada tipo de socio y el recargo por atraso."
         actions={
-          <Button onClick={guardar} disabled={guardando || !hayCambios || !montoValido}>
+          <Button onClick={guardar} disabled={guardando || !hayCambios || !montosValidos}>
             <Save className="h-4 w-4" />
             {guardando ? 'Guardando…' : 'Guardar cambios'}
           </Button>
@@ -170,30 +195,43 @@ export default function AdminConfiguracionCuotas() {
         </Panel>
       ) : (
         <>
-          {/* Monto base */}
-          <Panel title="Monto de la cuota" description="Lo que paga el socio antes de cualquier recargo">
-            <div className="max-w-sm space-y-2">
-              <Label htmlFor="monto">Valor mensual</Label>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-dim">$</span>
-                <Input
-                  id="monto"
-                  type="number"
-                  inputMode="decimal"
-                  step="100"
-                  min="0"
-                  value={montoBase}
-                  onChange={(e) => setMontoBase(e.target.value)}
-                  className="pl-7 text-lg font-semibold tabular"
-                  aria-invalid={!montoValido && montoBase !== ''}
-                />
+          {/* Monto por tipo de socio */}
+          <Panel
+            title="Monto de la cuota"
+            description="Lo que paga cada tipo de socio por mes, antes de cualquier recargo"
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {TIPOS_SOCIO.map((tipo) => {
+                  const invalido = montos[tipo] !== '' && !montoValido(montos[tipo]);
+                  return (
+                    <div key={tipo} className="space-y-2">
+                      <Label htmlFor={`monto-${tipo}`}>Socio {ETIQUETA_TIPO_SOCIO[tipo].toLowerCase()}</Label>
+                      <div className="relative">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-dim">$</span>
+                        <Input
+                          id={`monto-${tipo}`}
+                          type="number"
+                          inputMode="decimal"
+                          step="100"
+                          min="0"
+                          value={montos[tipo]}
+                          onChange={(e) => setMontos((m) => ({ ...m, [tipo]: e.target.value }))}
+                          className="pl-7 text-lg font-semibold tabular"
+                          aria-invalid={invalido}
+                        />
+                      </div>
+                      {invalido && (
+                        <p className="text-xs text-danger">El monto tiene que ser un número mayor a cero.</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              {montoBase !== '' && !montoValido && (
-                <p className="text-xs text-danger">El monto tiene que ser un número mayor a cero.</p>
-              )}
               <p className="text-xs text-dim">
-                Este valor es el que se precarga al registrar un pago. En cada
-                cuota se puede escribir otro monto si hace falta.
+                Estos valores se precargan al emitir cuotas y al registrar un
+                pago, según el tipo de socio que elijas. Ahí se puede escribir
+                otro monto si hace falta. Las cuotas ya emitidas no cambian.
               </p>
             </div>
           </Panel>
@@ -301,11 +339,11 @@ export default function AdminConfiguracionCuotas() {
 
                         {/* Simulación: lo que la contabilidad necesita ver para
                             decidir, sin tener que emitir una cuota de prueba. */}
-                        {montoValido && v.activo && (
+                        {ejemploValido && v.activo && (
                           <p className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5 text-xs text-dim">
                             <Calculator className="h-3.5 w-3.5 shrink-0" />
                             <span>
-                              Cuota de {money(montoNum)} → a partir del día {v.dia} del mes
+                              Cuota de benefactor, {money(montoEjemplo)} → a partir del día {v.dia} del mes
                               siguiente se cobrarán{' '}
                               <strong className="text-main">{money(ejemploTotal(v.dia, v.porcentaje))}</strong>{' '}
                               ({percent(v.porcentaje / 100, 0)} de recargo)

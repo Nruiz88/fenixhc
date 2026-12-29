@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { requireModulo } from '@/lib/auth';
 import { query, transaccion, uuid } from '@/lib/db';
-import { aplicarBeca } from '@/lib/cuotas';
+import { aplicarBeca, TIPOS_SOCIO } from '@/lib/cuotas';
 import { mesNombre } from '@/lib/format';
 
 // Emisión de cuotas pendientes.
@@ -15,6 +15,8 @@ import { mesNombre } from '@/lib/format';
 
 const BodySchema = z.object({
   modo: z.enum(['una', 'todas']),
+  // Con respaldo para las pestañas que quedaron abiertas con la versión previa.
+  tipoSocio: z.enum(TIPOS_SOCIO).default('benefactor'),
   familiaId: z.string().min(1).max(36).optional(),
   mes: z.number().int().min(1).max(12),
   anio: z.number().int().min(2020).max(2100),
@@ -43,7 +45,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { modo, familiaId, mes, anio } = parsed.data;
+    const { modo, tipoSocio, familiaId, mes, anio } = parsed.data;
     const monto = Math.round(parsed.data.monto * 100) / 100;
 
     if (modo === 'una' && !familiaId) {
@@ -106,9 +108,9 @@ export async function POST(request: NextRequest) {
             `INSERT IGNORE INTO cuotas
                (id, familia_id, tipo_socio, monto, monto_lista, beca_porcentaje,
                 mes, anio, estado, monto_pagado, fecha_pago)
-             VALUES (?, ?, 'benefactor', ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
-              uuid(), id, montoCuota, monto, beca, mes, anio,
+              uuid(), id, tipoSocio, montoCuota, monto, beca, mes, anio,
               sinCargo ? 'pagada' : 'pendiente',
               sinCargo ? 0 : null,
               sinCargo ? new Date() : null,

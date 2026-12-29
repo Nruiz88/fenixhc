@@ -29,8 +29,25 @@ export interface Vencimiento {
   orden: number;
 }
 
+/**
+ * Tipos de socio que distingue el club. Son los mismos valores del ENUM
+ * `cuotas.tipo_socio`: si se agrega uno, va acá y en la base.
+ */
+export const TIPOS_SOCIO = ['cadete', 'activo', 'benefactor'] as const;
+
+export type TipoSocio = (typeof TIPOS_SOCIO)[number];
+
+export const ETIQUETA_TIPO_SOCIO: Record<TipoSocio, string> = {
+  cadete: 'Cadete',
+  activo: 'Activo',
+  benefactor: 'Benefactor',
+};
+
+/** Valor mensual de la cuota de cada tipo de socio, antes de beca y recargo. */
+export type MontosPorTipo = Record<TipoSocio, number>;
+
 export interface ConfigCuotas {
-  montoBase: number;
+  montos: MontosPorTipo;
   vencimientos: Vencimiento[];
 }
 
