@@ -12,8 +12,9 @@ const PUBLIC_INSERT_TABLES = ['contacto_publico'];
 const MAX_LIMIT = 100;
 
 const PUBLIC_COLUMNS: Record<string, string[]> = {
-  comunicados: ['id', 'titulo', 'resumen', 'contenido', 'tipo', 'estado', 'imagen_url', 'autor_id', 'destacado', 'fecha_publicacion', 'created_at', 'updated_at'],
-  fotos_galeria: ['id', 'subido_por', 'url', 'descripcion', 'es_video', 'created_at'],
+  comunicados: ['id', 'titulo', 'resumen', 'contenido', 'tipo', 'estado', 'imagen_url', 'destacado', 'fecha_publicacion', 'created_at', 'updated_at'],
+  // Sin `subido_por`: es el identificador de una persona, a veces un menor.
+  fotos_galeria: ['id', 'url', 'descripcion', 'es_video', 'created_at'],
   sponsors: ['id', 'nombre', 'logo_url', 'sitio_web', 'tier', 'descripcion', 'activo', 'orden', 'created_at'],
   horarios_entrenamiento: ['id', 'dia', 'hora_inicio', 'hora_fin', 'tipo', 'descripcion', 'nivel', 'activo', 'orden', 'created_at'],
   partidos: ['id', 'fecha', 'hora', 'rival', 'escudo_url', 'cancha', 'es_local', 'competencia', 'jornada', 'estado', 'goles_nuestros', 'goles_rival', 'resultado', 'notas', 'created_at'],
@@ -107,7 +108,8 @@ export async function POST(request: NextRequest) {
     const requestedCols = columns
       ? columns.split(',').map((c: string) => c.trim()).filter((c: string) => c && allowedSet.has(c))
       : [];
-    const selectCols = requestedCols.length > 0 ? requestedCols.join(', ') : '*';
+    // Sin columnas pedidas van las de la lista, no el `*` de SQL.
+    const selectCols = (requestedCols.length > 0 ? requestedCols : [...allowedSet]).join(', ');
 
     const { conds, params } = buildConditions(table, filters);
     const orderBy = order?.column && allowedSet.has(order.column)

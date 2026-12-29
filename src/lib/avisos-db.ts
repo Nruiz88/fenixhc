@@ -237,11 +237,12 @@ export async function enviarAviso(params: {
   const id = uuid();
 
   const notificacionId = await transaccion(async (conn) => {
-    // Una notificación por familia, no una por cuota.
+    // Una notificación por familia, no una por cuota. Sin rol: es personal y la
+    // hace visible la fila de `notificaciones_usuarios` de más abajo.
     const notifId = uuid();
     await conn.execute(
       `INSERT INTO notificaciones (id, titulo, mensaje, tipo, destinatario_rol, enviada_email, created_by)
-       VALUES (?, ?, ?, 'pago', 'socio_benefactor', ?, ?)`,
+       VALUES (?, ?, ?, 'pago', NULL, ?, ?)`,
       [notifId, `Pendiente: ${familia.nombre} ${familia.apellido}`, mensaje, porCorreo ? 1 : 0, enviadoPor]
     );
 

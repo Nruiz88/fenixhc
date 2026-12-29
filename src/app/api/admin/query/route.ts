@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { query, execute, insert, uuid } from '@/lib/db';
 import { requireDirectiva } from '@/lib/auth';
-import { tablasDe, VISTAS_SOLO_LECTURA } from '@/lib/constants';
-import { esDirectiva, rolesDeUsuario, soloLectura } from '@/lib/roles';
+import { puedeEscribirTabla, puedeLeerTabla } from '@/lib/permisos-datos';
+import { rolesDeUsuario, soloLectura } from '@/lib/roles';
 import { getView, buildViewSql } from '@/lib/views';
 
 const ALLOWED_OPERATIONS = ['select', 'insert', 'update', 'delete', 'upsert'] as const;
@@ -90,8 +90,8 @@ function buildOrderBy(table: string, order?: { column: string; ascending?: boole
 
 export async function POST(request: NextRequest) {
   try {
-    // Cualquier cargo de directiva entra al panel; el recorte por modulo se
-    // hace en la pagina y en los endpoints especificos (finanzas, pagos...).
+    // Cualquier cargo de directiva entra al panel; qué datos toca cada uno lo
+    // decide lib/permisos-datos.ts, más abajo.
     const auth = await requireDirectiva();
     if ('error' in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -104,8 +104,8 @@ export async function POST(request: NextRequest) {
 
     // Un revisor de cuentas entra al panel a mirar. Esconder los botones no
     // alcanza: este endpoint es el que escribe, así que el corte va acá.
-    const cargos = rolesDeUsuario(auth.user).filter((r) => esDirectiva(r));
-    if (operation !== 'select' && soloLectura(cargos)) {
+    const roles = rolesDeUsuario(auth.user);
+    if (operation !== 'select' && soloLectura(roles)) {
       return NextResponse.json(
         { error: 'Tu cargo es de solo lectura: no puede modificar datos' },
         { status: 403 }
@@ -117,9 +117,6 @@ export async function POST(request: NextRequest) {
       if (operation !== 'select') {
         return NextResponse.json({ error: 'Las vistas solo admiten lectura' }, { status: 400 });
       }
-      if (soloLectura(cargos) && !VISTAS_SOLO_LECTURA.includes(view)) {
-        return NextResponse.json({ error: 'Vista no válida para tu cargo' }, { status: 403 });
-      }
       const def = getView(view);
       if (!def || !def.allowed(auth.user)) {
         return NextResponse.json({ error: 'Vista no válida' }, { status: 403 });
@@ -128,19 +125,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ data: rows.map(def.shape) });
     }
 
-    if (!table || !tablasDe(cargos).includes(table)) {
-      return NextResponse.json({ error: 'Tabla no válida' }, { status: 400 });
-    }
-
     if (!ALLOWED_OPERATIONS.includes(operation)) {
       return NextResponse.json({ error: 'Operación no válida' }, { status: 400 });
     }
 
+    // El proxy corta las pantallas por módulo, pero este endpoint es uno solo
+    // para todas: sin este control un vocal podía escribir en finanzas a mano.
+    const permitido =
+      operation === 'select' ? puedeLeerTabla(roles, table) : puedeEscribirTabla(roles, table);
+    if (!permitido) {
+      return NextResponse.json({ error: 'Tu cargo no tiene acceso a esos datos' }, { status: 403 });
+    }
+
     // Whitelist columns
     const allowedCols = TABLE_COLUMNS[table] || [];
-    const selectCols = columns
-      ? columns.split(',').map((c: string) => c.trim()).filter((c: string) => allowedCols.includes(c)).join(', ') || '*'
-      : '*';
+    // '*' son las columnas de la lista, nunca el `*` de SQL: ese traía también
+    // el hash de la contraseña y los tokens de `usuarios`.
+    const pedidas = String(columns ?? '').split(',').map((c) => c.trim()).filter((c) => allowedCols.includes(c));
+    const selectCols = (pedidas.length ? pedidas : allowedCols).join(', ');
 
     switch (operation) {
       case 'select': {

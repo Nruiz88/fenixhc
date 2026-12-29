@@ -14,6 +14,8 @@
 //    PostgREST (row.perfiles, row.familias) para no tocar el JSX.
 
 import type { AuthUser } from './auth';
+import { notificacionVisible, paramsNotificacionVisible } from './notificaciones';
+import { puedeLeerVista } from './permisos-datos';
 import { esDirectiva, rolesDeUsuario, tieneRol } from './roles';
 
 export interface ViewDef {
@@ -75,7 +77,7 @@ const perfil = (row: any, prefijo: string) => {
 // --- VISTAS ADMIN --------------------------------------------------------
 
 const ADMIN_DEPORTISTAS: ViewDef = {
-  allowed: (u) => esDirectiva(rolesDeUsuario(u)),
+  allowed: (u) => puedeLeerVista(rolesDeUsuario(u), 'admin_deportistas'),
   sql: `
     SELECT d.id, d.perfil_id, d.club_activo, d.fecha_inscripcion, d.observaciones,
            d.beca_porcentaje,
@@ -92,7 +94,7 @@ const ADMIN_DEPORTISTAS: ViewDef = {
 };
 
 const ADMIN_CUOTAS: ViewDef = {
-  allowed: (u) => esDirectiva(rolesDeUsuario(u)),
+  allowed: (u) => puedeLeerVista(rolesDeUsuario(u), 'admin_cuotas'),
   sql: `
     SELECT c.id, c.familia_id, c.tipo_socio, c.monto,
            COALESCE(c.monto_pagado, 0) AS monto_pagado, c.mes, c.anio, c.estado,
@@ -118,7 +120,7 @@ const ADMIN_CUOTAS: ViewDef = {
 };
 
 const ADMIN_FAMILIAS: ViewDef = {
-  allowed: (u) => esDirectiva(rolesDeUsuario(u)),
+  allowed: (u) => puedeLeerVista(rolesDeUsuario(u), 'admin_familias'),
   sql: `
     SELECT f.id, f.padre_perfil_id, f.deportista_perfil_id, f.tipo_vinculo, f.created_at,
            COALESCE(d.beca_porcentaje, 0) AS beca_porcentaje,
@@ -137,7 +139,7 @@ const ADMIN_FAMILIAS: ViewDef = {
 };
 
 const ADMIN_DEPORTISTAS_LIGEROS: ViewDef = {
-  allowed: (u) => esDirectiva(rolesDeUsuario(u)),
+  allowed: (u) => puedeLeerVista(rolesDeUsuario(u), 'admin_deportistas_ligeros'),
   sql: `
     SELECT d.id, d.perfil_id, d.club_activo, d.fecha_inscripcion,
            p.id AS p_id, p.nombre AS p_nombre, p.apellido AS p_apellido, p.dni AS p_dni
@@ -150,7 +152,7 @@ const ADMIN_DEPORTISTAS_LIGEROS: ViewDef = {
 };
 
 const ADMIN_RESERVAS: ViewDef = {
-  allowed: (u) => esDirectiva(rolesDeUsuario(u)),
+  allowed: (u) => puedeLeerVista(rolesDeUsuario(u), 'admin_reservas'),
   sql: `
     SELECT r.id, r.cancha_id, r.usuario_id, r.fecha, r.hora_inicio, r.hora_fin,
            r.estado, r.notas, r.created_at,
@@ -266,10 +268,10 @@ const USUARIO_NOTIFICACIONES: ViewDef = {
     FROM notificaciones n
     LEFT JOIN notificaciones_usuarios nu
            ON nu.notificacion_id = n.id AND nu.usuario_id = ?
-    WHERE n.destinatario_rol = 'todos' OR FIND_IN_SET(n.destinatario_rol, ?)
+    WHERE ${notificacionVisible('n')}
     ORDER BY n.created_at DESC
     {LIMIT}`,
-  scope: (u) => [u.id, rolesDeUsuario(u).join(',')],
+  scope: (u) => [u.id, ...paramsNotificacionVisible(rolesDeUsuario(u), u.id)],
   shape: (r) => ({ ...r, leida: Number(r.leida) === 1 }),
 };
 
