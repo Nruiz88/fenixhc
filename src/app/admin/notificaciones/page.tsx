@@ -210,7 +210,7 @@ export default function AdminNotificaciones() {
                       <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{x.mensaje}</p>
                       <p className="mt-1 text-[11px] text-dim">
                         {fechaHora(x.created_at)} · para{' '}
-                        {x.destinatario_rol === 'todos' ? 'todos' : ROL_LABEL[x.destinatario_rol as Rol] ?? x.destinatario_rol}
+                        {!x.destinatario_rol ? 'una persona' : x.destinatario_rol === 'todos' ? 'todos' : ROL_LABEL[x.destinatario_rol as Rol] ?? x.destinatario_rol}
                       </p>
                     </div>
                   </div>

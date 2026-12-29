@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { rolesDeUsuario } from '@/lib/roles';
+import { notificacionVisible, paramsNotificacionVisible } from '@/lib/notificaciones';
 
 // Marca notificaciones como leídas para el usuario autenticado.
 //
@@ -28,8 +29,8 @@ export async function POST(request: NextRequest) {
     const roles = rolesDeUsuario(user);
     const visibles = await query<{ id: string }>(
       `SELECT id FROM notificaciones
-       WHERE destinatario_rol = 'todos' OR FIND_IN_SET(destinatario_rol, ?)`,
-      [roles.join(',')]
+       WHERE ${notificacionVisible()}`,
+      paramsNotificacionVisible(roles, user.id)
     );
     const permitidas = new Set(visibles.map((r) => r.id));
 

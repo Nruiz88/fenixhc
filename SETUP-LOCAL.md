@@ -75,6 +75,9 @@ mariadb -h localhost -u fenix -p'TU_CLAVE_LOCAL' < mariadb/02_seed.sql
   `revisor_titular`, `revisor_suplente` y `socio_adherente`. **Sin ella, asignar
   uno de esos roles da error.** No volver a correr la 05 después de esta: su
   ENUM no los incluye.
+- `mariadb/19_avisos_personales.sql` → los avisos de deuda ya enviados dejan de
+  verlos todos los socios. **Correrla después de publicar el código**: el
+  anterior no muestra los avisos personales.
 
 Todas son idempotentes: se pueden volver a correr sin duplicar nada.
 

@@ -345,19 +345,6 @@ export function puedeEscribir(roles: readonly Rol[], modulo: Modulo): boolean {
   return tieneModulo(roles.filter((r) => !ROLES_SOLO_LECTURA.includes(r)), modulo);
 }
 
-/**
- * Roles con los que la persona actúa en su portal de socio.
- *
- * La directiva opera en el portal sin el recorte por dueño de fila. El revisor
- * no: si además es socio, en el portal vale solo como socio. Puede devolver una
- * lista vacía (un revisor que no es socio no tiene portal).
- */
-export function rolesDePortal(roles: readonly Rol[]): Rol[] {
-  return soloLectura(roles)
-    ? roles.filter((r) => !ROLES_DIRECTIVA.includes(r))
-    : [...roles];
-}
-
 /** Modulo al que pertenece una ruta del panel, para protegerla. */
 export function moduloDeRuta(pathname: string): Modulo | null {
   for (const m of MODULOS) {

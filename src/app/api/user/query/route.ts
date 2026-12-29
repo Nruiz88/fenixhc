@@ -4,7 +4,8 @@ import { query, execute, insert, uuid } from '@/lib/db';
 import { requireAuth, type AuthUser } from '@/lib/auth';
 import { tablasDe } from '@/lib/constants';
 import { getView, buildViewSql } from '@/lib/views';
-import { esDirectiva, rolesDePortal, rolesDeUsuario, rolPrincipal, tieneRol } from '@/lib/roles';
+import { puedeEscribir, rolesDeUsuario, tieneRol } from '@/lib/roles';
+import { notificacionVisible, paramsNotificacionVisible } from '@/lib/notificaciones';
 import { aplicarFiltrosPublicos } from '@/lib/publico';
 import { opinionVeda } from '@/lib/consentimientos';
 import { opinionVigente, tieneConsentimiento } from '@/lib/consentimientos-db';
@@ -38,10 +39,11 @@ const IDENT_RE = /^[A-Za-z0-9_]+$/;
 
 // Tablas que un socio solo puede leer/escribir sobre SUS filas (o, en el caso
 // del socio benefactor, sobre las de sus hijos vinculados).
-// La directiva usa /api/admin/query, asi que no entra por aca.
+//
+// Vale también para la directiva: lo del club se maneja por /api/admin/query, y
+// acá un cargo es un socio más. Eximirla le abría a un vocal todas las tablas.
 function ownerCondition(table: string, user: AuthUser): { cond: string; params: any[] } | null {
   const roles = rolesDeUsuario(user);
-  if (esDirectiva(roles)) return null;
   switch (table) {
     case 'perfiles':
       return { cond: 'id = ?', params: [user.id] };
@@ -59,8 +61,8 @@ function ownerCondition(table: string, user: AuthUser): { cond: string; params: 
       // Un usuario con dos roles ve las notificaciones de AMBOS. FIND_IN_SET
       // recibe la lista separada por comas ya armada en el servidor.
       return {
-        cond: "(destinatario_rol = 'todos' OR FIND_IN_SET(destinatario_rol, ?))",
-        params: [roles.join(',')],
+        cond: notificacionVisible(),
+        params: paramsNotificacionVisible(roles, user.id),
       };
     case 'notificaciones_usuarios':
       return { cond: 'usuario_id = ?', params: [user.id] };
@@ -76,12 +78,17 @@ function ownerCondition(table: string, user: AuthUser): { cond: string; params: 
 // Lectura compartida: galería, canchas y horarios se ven entre todos.
 const SHARED_READ = new Set(['fotos_galeria', 'canchas', 'horarios_entrenamiento', 'partidos', 'comunicados', 'sponsors']);
 
-// Operaciones de escritura que un SOCIO no puede hacer en absoluto.
-// (La directiva entra por /api/admin/query, asi que no pasa por aca.)
+// Operaciones de escritura que no se pueden hacer en absoluto desde un portal.
 const WRITE_BLOCKED_POR_SOCIO: Record<string, string[]> = {
   perfiles: ['insert', 'delete'],
   deportistas: ['insert', 'delete'], // el propio deportista sube sus DNI (ver UPDATABLE_COLUMNS)
+  // El vínculo da acceso a los datos del menor y a sus cuotas: lo crea y lo
+  // borra solo la secretaría. Si un socio pudiera insertarlo, se vincularía al
+  // jugador que quisiera; si pudiera borrarlo, se borraría su deuda.
+  familias: ['insert', 'update', 'delete'],
   cuotas: ['insert', 'delete'],
+  // Una fila acá es lo que hace visible un aviso personal.
+  notificaciones_usuarios: ['insert'],
   notificaciones: ['insert', 'update', 'delete'],
   canchas: ['insert', 'update', 'delete'],
   finanzas: ['insert', 'update', 'delete'],
@@ -97,20 +104,16 @@ const UPDATABLE_POR_SOCIO: Record<string, string[]> = {
   cuotas: ['comprobante_url', 'metodo_pago'],
   perfiles: ['nombre', 'apellido', 'telefono', 'direccion', 'foto_url'],
   reservas: ['estado', 'notas'],
-  familias: ['tipo_vinculo'],
   deportistas: ['dni_frente_url', 'dni_fondo_url', 'observaciones'],
   notificaciones_usuarios: ['leida'],
   fotos_galeria: ['descripcion'],
 };
 
-// Columnas que se rellenan automáticamente en inserts de usuarios no-admin
-function forcedInsertValues(table: string, user: AuthUser): Record<string, any> | null {
-  if (esDirectiva(rolesDeUsuario(user))) return {};
+// Columnas que se rellenan automáticamente en los inserts
+function forcedInsertValues(table: string, user: AuthUser): Record<string, any> {
   switch (table) {
-    case 'familias': return { padre_perfil_id: user.id };
     case 'reservas': return { usuario_id: user.id };
     case 'fotos_galeria': return { subido_por: user.id };
-    case 'notificaciones_usuarios': return { usuario_id: user.id };
     default: return {};
   }
 }
@@ -167,13 +170,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    // Sin este recorte un revisor de cuentas pasaría por directiva y podría
-    // escribir desde acá lo que /api/admin/query le niega.
-    const roles = rolesDePortal(rolesDeUsuario(auth.user));
-    if (roles.length === 0) {
-      return NextResponse.json({ error: 'Tu cargo no tiene portal de socio' }, { status: 403 });
-    }
-    const user: AuthUser = { ...auth.user, rol: rolPrincipal(roles), roles };
+    const user = auth.user;
+    const roles = rolesDeUsuario(user);
 
     const leido = await leerJson(request);
     if (!leido.ok) return RESP_BAD_JSON();
@@ -195,7 +193,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Los permisos de tabla se suman entre todos los roles de la persona.
-    if (!table || !tablasDe(rolesDeUsuario(user)).includes(table)) {
+    if (!table || !tablasDe(roles).includes(table)) {
       return NextResponse.json({ error: 'Tabla no válida para tu rol' }, { status: 403 });
     }
 
@@ -203,15 +201,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Operación no válida' }, { status: 400 });
     }
 
-    const esDir = esDirectiva(rolesDeUsuario(user));
     const blocked = WRITE_BLOCKED_POR_SOCIO[table] || [];
-    if (!esDir && blocked.includes(operation)) {
+    if (blocked.includes(operation)) {
       return NextResponse.json({ error: 'No tenés permisos para esta operación' }, { status: 403 });
     }
 
     const allowedCols = TABLE_COLUMNS[table] || [];
-    const owner = esDir ? null : ownerCondition(table, user);
-    const needsOwner = !esDir && owner !== null && !SHARED_READ.has(table);
+    // Única excepción: quien publica contenido del club modera la galería.
+    const moderaGaleria =
+      table === 'fotos_galeria' && operation === 'delete' && puedeEscribir(roles, 'comunicados');
+    const owner = moderaGaleria ? null : ownerCondition(table, user);
+    const needsOwner = owner !== null && !SHARED_READ.has(table);
 
     // Condiciones de fila: filtros del cliente + condición de propiedad
     const { conds, params: filterParams } = buildConditions(table, filters);
@@ -225,15 +225,15 @@ export async function POST(request: NextRequest) {
     // `comunicados` está en SHARED_READ, así que el ownerCondition no lo
     // cubría. Las reglas viven en lib/publico.ts y las comparten el endpoint
     // público y este, para que no diverjan.
-    if (!esDir) aplicarFiltrosPublicos(table, conds, filterParams);
+    aplicarFiltrosPublicos(table, conds, filterParams);
 
     const clause = conds.length ? ` WHERE ${conds.join(' AND ')}` : '';
 
     switch (operation) {
       case 'select': {
-        const selectCols = columns
-          ? columns.split(',').map((c: string) => c.trim()).filter((c: string) => allowedCols.includes(c)).join(', ') || '*'
-          : '*';
+        // Nunca el `*` de SQL: ver /api/admin/query.
+        const pedidas = String(columns ?? '').split(',').map((c) => c.trim()).filter((c) => allowedCols.includes(c));
+        const selectCols = (pedidas.length ? pedidas : allowedCols).join(', ');
         const orderBy = buildOrderBy(table, order);
         const limitClause = ` LIMIT ${Math.min(Number(limit) || MAX_LIMIT, MAX_LIMIT)}`;
         const rows = await query(`SELECT ${selectCols} FROM ${table}${clause}${orderBy}${limitClause}`, filterParams);
@@ -244,7 +244,6 @@ export async function POST(request: NextRequest) {
       case 'insert': {
         if (!data || typeof data !== 'object') return NextResponse.json({ error: 'Datos requeridos' }, { status: 400 });
         const forced = forcedInsertValues(table, user);
-        if (forced === null) return NextResponse.json({ error: 'No tenés permisos' }, { status: 403 });
         const filteredData: any = {};
         for (const [k, v] of Object.entries(data)) { if (allowedCols.includes(k)) filteredData[k] = v; }
         Object.assign(filteredData, forced);
@@ -257,7 +256,7 @@ export async function POST(request: NextRequest) {
       case 'update': {
         if (!data || typeof data !== 'object') return NextResponse.json({ error: 'Datos requeridos' }, { status: 400 });
         if (!clause) return NextResponse.json({ error: 'Filtros requeridos' }, { status: 400 });
-        const cols = esDir ? allowedCols : (UPDATABLE_POR_SOCIO[table] || []);
+        const cols = UPDATABLE_POR_SOCIO[table] || [];
         const filteredData: any = {};
         for (const [k, v] of Object.entries(data)) { if (cols.includes(k)) filteredData[k] = v; }
         const keys = Object.keys(filteredData);

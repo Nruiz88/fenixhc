@@ -1,12 +1,9 @@
 import { ROLES, ROLES_DIRECTIVA, type Rol } from './roles';
 
-// Tablas a las que cada rol puede acceder via /api/user/query.
-// Los roles de directiva y el admin usan /api/admin/query, asi que acá solo
-// importan los dos roles de socio (y el admin, que tambien usa este endpoint
-// para algunas pantallas).
-//
-// La autorizacion por fila (que un socio solo vea lo suyo) vive en
-// api/user/query/route.ts, en ownerCondition().
+// Tablas a las que se llega por /api/user/query, el endpoint de los portales.
+// Ahí TODOS ven solo lo suyo, también la directiva: la autorización por fila
+// vive en api/user/query/route.ts, en ownerCondition(). Lo que cada cargo puede
+// tocar desde el panel está en lib/permisos-datos.ts.
 
 const TABLAS_SOCIO: string[] = [
   'perfiles',
@@ -31,39 +28,16 @@ const TABLAS_CADETE: string[] = [
   'deportistas',
 ];
 
-const TABLAS_ADMIN: string[] = [
-  'perfiles', 'deportistas', 'familias', 'cuotas', 'finanzas',
-  'notificaciones', 'notificaciones_usuarios',
-  'fotos_galeria', 'canchas', 'reservas', 'push_subscriptions',
-  'contacto_publico', 'partidos', 'comunicados', 'horarios_entrenamiento', 'sponsors',
-  // Solo para el estado de verificación de las cuentas. El acceso a columnas
-  // sensibles lo restringe la whitelist de /api/admin/query, y la escritura
-  // va por endpoints propios que hashean la contraseña.
-  'usuarios',
-];
-
-// Los cargos de directiva Acceden al panel como el admin, pero cada uno con
-// un subconjunto de modulos (ver lib/roles.ts). A nivel de tablas siguen
-// teniendo el acceso completo del panel: el recorte fino por modulo se hace
-// con requireModulo() en cada endpoint.
-const TABLAS_DIRECTIVA: string[] = TABLAS_ADMIN;
-
-// El revisor de cuentas consulta solo lo económico. No lee fichas, contactos ni
-// reservas: de quién es cada cuota lo resuelven las vistas de abajo.
-const TABLAS_REVISOR: string[] = ['cuotas', 'finanzas'];
-
-/** Vistas de /api/admin/query que puede leer un cargo de solo lectura. */
-export const VISTAS_SOLO_LECTURA: readonly string[] = ['admin_cuotas', 'admin_familias'];
-
+// Un cargo puede entrar a los portales, y ahí ve lo suyo como cualquier socio.
 export const TABLES_BY_ROLE: Record<Rol, string[]> = {
-  admin: TABLAS_ADMIN,
-  presidente: TABLAS_DIRECTIVA,
-  secretario: TABLAS_DIRECTIVA,
-  tesorero: TABLAS_DIRECTIVA,
-  vocal_titular: TABLAS_DIRECTIVA,
-  vocal_suplente: TABLAS_DIRECTIVA,
-  revisor_titular: TABLAS_REVISOR,
-  revisor_suplente: TABLAS_REVISOR,
+  admin: TABLAS_BENEFACTOR,
+  presidente: TABLAS_BENEFACTOR,
+  secretario: TABLAS_BENEFACTOR,
+  tesorero: TABLAS_BENEFACTOR,
+  vocal_titular: TABLAS_BENEFACTOR,
+  vocal_suplente: TABLAS_BENEFACTOR,
+  revisor_titular: TABLAS_SOCIO,
+  revisor_suplente: TABLAS_SOCIO,
   socio_benefactor: TABLAS_BENEFACTOR,
   socio_cadete: TABLAS_CADETE,
   // Sin jugadores a cargo: no lee fichas, familias ni cuotas.

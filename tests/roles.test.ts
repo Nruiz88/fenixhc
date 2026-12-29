@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   GRUPOS_ROL, ROLES_DIRECTIVA, ROL_LABEL, ROLES, type Rol, esDirectiva, portalDeRoles,
-  puedeEscribir, rolesDePortal, soloLectura, tieneModulo,
+  puedeEscribir, soloLectura, tieneModulo,
 } from '@/lib/roles';
 import { tablasDe } from '@/lib/constants';
+import { TABLAS_PANEL, puedeLeerTabla } from '@/lib/permisos-datos';
 import { capacidadesDe } from '@/lib/capacidades';
 
 // Estas reglas son las que impiden que un cambio de rol deje al club sin
@@ -72,7 +73,7 @@ describe('roles y permisos', () => {
         expect(tieneModulo(r, m), `${r} no entra a ${m}`).toBe(false);
       }
       expect(soloLectura([r])).toBe(true);
-      expect(tablasDe([r])).toEqual(['cuotas', 'finanzas']);
+      expect(Object.keys(TABLAS_PANEL).filter((t) => puedeLeerTabla([r], t))).toEqual(['cuotas', 'finanzas']);
       expect(capacidadesDe(r)).toEqual(['ver_comunicacion_interna', 'ver_parte_financiero']);
     }
   });
@@ -84,10 +85,12 @@ describe('roles y permisos', () => {
     expect(soloLectura(['tesorero', 'revisor_titular'])).toBe(false);
   });
 
-  it('en el portal, un revisor vale solo como socio', () => {
-    expect(rolesDePortal(['revisor_titular', 'socio_benefactor'])).toEqual(['socio_benefactor']);
-    expect(rolesDePortal(['revisor_titular'])).toEqual([]);
-    expect(rolesDePortal(['tesorero', 'socio_benefactor'])).toEqual(['tesorero', 'socio_benefactor']);
+  it('en el portal ningún cargo llega a los datos del club', () => {
+    for (const r of ROLES_DIRECTIVA) {
+      for (const t of ['usuarios', 'finanzas']) {
+        expect(tablasDe([r]), `${r} no llega a ${t}`).not.toContain(t);
+      }
+    }
   });
 
   it('el socio adherente entra a su portal y no lee cuotas ni fichas', () => {
