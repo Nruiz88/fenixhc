@@ -31,7 +31,7 @@ const FORM_VACIO = { titulo: '', mensaje: '', tipo: 'general', destinatario_rol:
 
 const DESTINATARIOS = [
   { value: 'todos', label: 'Todos los socios' },
-  ...(['socio_benefactor', 'socio_cadete'] as Rol[]).map((r) => ({
+  ...(['socio_benefactor', 'socio_cadete', 'socio_adherente'] as Rol[]).map((r) => ({
     value: r,
     label: ROL_LABEL[r],
   })),

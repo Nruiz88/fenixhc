@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/adminQuery';
 import { money, fecha } from '@/lib/format';
 import { todayISO } from '@/lib/dates';
+import { usePuedeEscribir } from '@/lib/usePuedeEscribir';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -70,6 +71,7 @@ const FORM_VACIO = {
 };
 
 export default function AdminFinanzas() {
+  const puedeEditar = usePuedeEscribir('finanzas');
   const [finanzas, setFinanzas] = useState<any[]>([]);
   const [cuotasAnio, setCuotasAnio] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -198,6 +200,13 @@ export default function AdminFinanzas() {
         }
       />
 
+      {puedeEditar === false && (
+        <Hint>
+          Tu cargo es de revisión: podés ver todo lo de esta pantalla, pero no
+          modificarlo.
+        </Hint>
+      )}
+
       <Hint>
         Las cuotas de los socios se registran en <strong>Pagos de cuotas</strong>, no acá.
         Si cargás un cobro de cuota también como movimiento de caja, el
@@ -217,118 +226,120 @@ export default function AdminFinanzas() {
       </div>
 
       {/* Formulario de carga */}
-      <Panel
-        title="Registrar un movimiento"
-        description="Elegí si es gasto o ingreso, después completá el concepto y el monto."
-      >
-        <div className="mb-4 inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
-          {(['egreso', 'ingreso'] as Tipo[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setForm((f) => ({ ...f, tipo: t, categoria: '' }))}
-              className={
-                form.tipo === t
-                  ? `flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                      t === 'egreso' ? 'bg-danger/15 text-danger' : 'bg-ok/15 text-ok'
-                    }`
-                  : 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-main'
-              }
-            >
-              {t === 'egreso' ? <TrendingDown className="h-4 w-4" /> : <TrendingUp className="h-4 w-4" />}
-              {t === 'egreso' ? 'Gasto' : 'Ingreso'}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={registrar} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="concepto">Concepto *</Label>
-            <Input
-              id="concepto"
-              value={form.concepto}
-              onChange={(e) => setForm({ ...form, concepto: e.target.value })}
-              placeholder={form.tipo === 'egreso' ? 'Ej: Factura de luz de la sede' : 'Ej: Donación de la empresa XYZ'}
-              required
-            />
+      {puedeEditar && (
+        <Panel
+          title="Registrar un movimiento"
+          description="Elegí si es gasto o ingreso, después completá el concepto y el monto."
+        >
+          <div className="mb-4 inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
+            {(['egreso', 'ingreso'] as Tipo[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, tipo: t, categoria: '' }))}
+                className={
+                  form.tipo === t
+                    ? `flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                        t === 'egreso' ? 'bg-danger/15 text-danger' : 'bg-ok/15 text-ok'
+                      }`
+                    : 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-main'
+                }
+              >
+                {t === 'egreso' ? <TrendingDown className="h-4 w-4" /> : <TrendingUp className="h-4 w-4" />}
+                {t === 'egreso' ? 'Gasto' : 'Ingreso'}
+              </button>
+            ))}
           </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="monto">Monto *</Label>
-            <Input
-              id="monto"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={form.monto}
-              onChange={(e) => setForm({ ...form, monto: e.target.value })}
-              placeholder="0"
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="categoria">Categoría</Label>
-            <Select
-              value={form.categoria || SIN_CATEGORIA}
-              onValueChange={(v) => setForm({ ...form, categoria: v === SIN_CATEGORIA ? '' : (v ?? '') })}
-              items={[{ value: SIN_CATEGORIA, label: 'Sin categoría' }, ...categorias]}
-            >
-              <SelectTrigger id="categoria"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={SIN_CATEGORIA}>Sin categoría</SelectItem>
-                {categorias.map((c) => (
-                  <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="fecha">Fecha</Label>
-            <Input
-              id="fecha"
-              type="date"
-              value={form.fecha}
-              onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="metodo">Cómo se pagó</Label>
-            <Select value={form.metodo_pago} onValueChange={(v) => v && setForm({ ...form, metodo_pago: v })} items={METODOS}>
-              <SelectTrigger id="metodo"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {METODOS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
-            <Label htmlFor="descripcion">
-              Detalle <span className="font-normal text-dim">(opcional)</span>
-            </Label>
-            <Input
-              id="descripcion"
-              value={form.descripcion}
-              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-              placeholder="Nro. de factura, con quién fue, para qué"
-            />
-          </div>
-
-          <div className="sm:col-span-2 lg:col-span-3">
-            <Button type="submit" disabled={guardando} variant={form.tipo === 'egreso' ? 'destructive' : 'success'}>
-              <Plus className="h-4 w-4" />
-              {guardando
-                ? 'Guardando…'
-                : form.tipo === 'egreso'
-                  ? 'Registrar gasto'
-                  : 'Registrar ingreso'}
-            </Button>
-          </div>
-        </form>
-      </Panel>
+  
+          <form onSubmit={registrar} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="concepto">Concepto *</Label>
+              <Input
+                id="concepto"
+                value={form.concepto}
+                onChange={(e) => setForm({ ...form, concepto: e.target.value })}
+                placeholder={form.tipo === 'egreso' ? 'Ej: Factura de luz de la sede' : 'Ej: Donación de la empresa XYZ'}
+                required
+              />
+            </div>
+  
+            <div className="space-y-1.5">
+              <Label htmlFor="monto">Monto *</Label>
+              <Input
+                id="monto"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={form.monto}
+                onChange={(e) => setForm({ ...form, monto: e.target.value })}
+                placeholder="0"
+                required
+              />
+            </div>
+  
+            <div className="space-y-1.5">
+              <Label htmlFor="categoria">Categoría</Label>
+              <Select
+                value={form.categoria || SIN_CATEGORIA}
+                onValueChange={(v) => setForm({ ...form, categoria: v === SIN_CATEGORIA ? '' : (v ?? '') })}
+                items={[{ value: SIN_CATEGORIA, label: 'Sin categoría' }, ...categorias]}
+              >
+                <SelectTrigger id="categoria"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SIN_CATEGORIA}>Sin categoría</SelectItem>
+                  {categorias.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+  
+            <div className="space-y-1.5">
+              <Label htmlFor="fecha">Fecha</Label>
+              <Input
+                id="fecha"
+                type="date"
+                value={form.fecha}
+                onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+              />
+            </div>
+  
+            <div className="space-y-1.5">
+              <Label htmlFor="metodo">Cómo se pagó</Label>
+              <Select value={form.metodo_pago} onValueChange={(v) => v && setForm({ ...form, metodo_pago: v })} items={METODOS}>
+                <SelectTrigger id="metodo"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {METODOS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+  
+            <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+              <Label htmlFor="descripcion">
+                Detalle <span className="font-normal text-dim">(opcional)</span>
+              </Label>
+              <Input
+                id="descripcion"
+                value={form.descripcion}
+                onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+                placeholder="Nro. de factura, con quién fue, para qué"
+              />
+            </div>
+  
+            <div className="sm:col-span-2 lg:col-span-3">
+              <Button type="submit" disabled={guardando} variant={form.tipo === 'egreso' ? 'destructive' : 'success'}>
+                <Plus className="h-4 w-4" />
+                {guardando
+                  ? 'Guardando…'
+                  : form.tipo === 'egreso'
+                    ? 'Registrar gasto'
+                    : 'Registrar ingreso'}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
 
       {/* Historial */}
       <Panel
@@ -381,7 +392,9 @@ export default function AdminFinanzas() {
             }
             description={
               delAnio.length === 0
-                ? 'Usá el formulario de arriba para registrar el primer gasto o ingreso del año.'
+                ? puedeEditar
+                  ? 'Usá el formulario de arriba para registrar el primer gasto o ingreso del año.'
+                  : 'Cuando la tesorería registre gastos o ingresos, aparecen acá.'
                 : 'Probá con otra palabra o volvé a ver todos los movimientos.'
             }
             action={
@@ -432,15 +445,17 @@ export default function AdminFinanzas() {
                     </span>
                     {/* Siempre visible, no solo con hover: en una pantalla
                         táctil no existe hover y el botón quedaba inalcanzable. */}
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-dim hover:text-danger"
-                      onClick={() => setABorrar(f)}
-                      aria-label={`Eliminar ${f.concepto}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {puedeEditar && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="text-dim hover:text-danger"
+                        onClick={() => setABorrar(f)}
+                        aria-label={`Eliminar ${f.concepto}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </li>
               );

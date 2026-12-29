@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { leerConfigCuotasSegura } from '@/lib/cuotas-db';
 import { mercadopagoHabilitado } from '@/lib/pagos-config';
+import type { Vencimiento } from '@/lib/cuotas';
 
 // Configuración de cuotas para el portal de socios.
 //
@@ -23,15 +24,20 @@ export async function GET() {
       mercadopagoHabilitado(),
     ]);
 
+    // Va el vencimiento completo, incluido `activo`: la pantalla calcula con
+    // `calcularRecargo`, que descarta los que no lo traen. Mandarlos recortados
+    // dejaba el recargo en cero en Pagos y en el portal del socio.
+    const vencimientos: Vencimiento[] = config.vencimientos
+      .filter((v) => v.activo)
+      .map((v) => ({ ...v, porcentaje: Number(v.porcentaje), activo: true }));
+
     return NextResponse.json({
       data: {
-        montoBase: config.montoBase,
+        montos: config.montos,
         // El portal esconde el botón de pago online si no hay credenciales
         // cargadas: es mejor no ofrecer algo que va a fallar al hacer clic.
         pagoOnlineHabilitado,
-        vencimientos: config.vencimientos
-          .filter((v) => v.activo)
-          .map((v) => ({ dia: v.dia, porcentaje: Number(v.porcentaje), etiqueta: v.etiqueta })),
+        vencimientos,
       },
     });
   } catch (err: any) {

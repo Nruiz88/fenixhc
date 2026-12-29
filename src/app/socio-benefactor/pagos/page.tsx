@@ -20,7 +20,7 @@ export default function SocioBenefactorPagos() {
   const [cargando, setCargando] = useState(true);
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [pagando, setPagando] = useState<string | null>(null);
-  const { calcular, config } = useConfigCuotas();
+  const { calcular, config, listo, error: errorConfig } = useConfigCuotas();
 
   async function cargar() {
     setCargando(true);
@@ -90,8 +90,7 @@ export default function SocioBenefactorPagos() {
   const pagables = pendientes.filter((c) => !c.comprobante_url);
 
   // Lo que hay que pagar hoy, con el recargo de cada cuota. Se recalcula
-  // cuando llega la configuración: sin los porcentajes cargados no hay
-  // recargo y se muestra el monto base.
+  // cuando llega la configuración; hasta entonces no se muestra ningún importe.
   const totalPendiente = pendientes.reduce(
     (s, c) => s + calcular(Number(c.monto), Number(c.mes), Number(c.anio), c.vencimiento_override, Number(c.beca_porcentaje)).total,
     0
@@ -158,8 +157,12 @@ export default function SocioBenefactorPagos() {
         <StatCard label="Pagadas" value={pagadas.length} tone="ok" icon={<CheckCircle2 className="h-4 w-4" />} />
         <StatCard
           label="Pendiente"
-          value={money(totalPendiente)}
-          hint={recargoTotal > 0 ? `Incluye ${money(recargoTotal)} de recargo` : 'Sin recargo'}
+          value={listo || errorConfig ? money(totalPendiente) : '…'}
+          hint={
+            recargoTotal > 0
+              ? `Incluye ${money(recargoTotal)} de recargo`
+              : listo ? 'Sin recargo' : undefined
+          }
           tone={recargoTotal > 0 ? 'warn' : 'neutral'}
           icon={<CalendarClock className="h-4 w-4" />}
         />
@@ -180,7 +183,14 @@ export default function SocioBenefactorPagos() {
         </Hint>
       )}
 
-      {cargando ? (
+      {errorConfig && (
+        <Hint tone="warn">
+          No pudimos cargar los recargos. Si alguna cuota está vencida, el
+          importe a pagar puede ser mayor al que ves. Actualizá la página.
+        </Hint>
+      )}
+
+      {cargando || (!listo && !errorConfig) ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-xl bg-surface" />

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { db } from '@/lib/adminQuery';
 import { descargarCSV } from '@/lib/export';
+import { usePuedeEscribir } from '@/lib/usePuedeEscribir';
 import { PageHeader, Panel, Hint } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -11,6 +12,7 @@ import { Download, DollarSign, FileSpreadsheet, Users, UserCheck } from 'lucide-
 type Estado = 'idle' | 'cargando';
 
 export default function AdminReportes() {
+  const puedeEditar = usePuedeEscribir('reportes');
   const [estado, setEstado] = useState<Record<string, Estado>>({});
 
   async function exportar(clave: string, fn: () => void) {
@@ -94,6 +96,8 @@ export default function AdminReportes() {
     },
     {
       clave: 'socios',
+      // Son datos personales, no cuentas: un revisor no los exporta.
+      datosPersonales: true,
       titulo: 'Socios benefactores',
       descripcion: 'Nombre, documento y contacto de cada responsable de cuotas.',
       icono: Users,
@@ -125,6 +129,7 @@ export default function AdminReportes() {
     },
     {
       clave: 'jugadores',
+      datosPersonales: true,
       titulo: 'Jugadores',
       descripcion: 'Fichas de atletas con documento e inscripción.',
       icono: UserCheck,
@@ -166,7 +171,7 @@ export default function AdminReportes() {
       </Hint>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {reportes.map((r) => (
+        {reportes.filter((r) => !r.datosPersonales || puedeEditar).map((r) => (
           <Panel key={r.clave} bodyClassName="p-4">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-3">

@@ -3,12 +3,12 @@ import { requireModulo } from '@/lib/auth';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { z } from 'zod';
 import {
-  leerConfigCuotasSegura, guardarMontoBase, guardarVencimientos,
+  leerConfigCuotasSegura, guardarMontos, guardarVencimientos,
   borrarVencimientos, idsVencimientosActuales,
 } from '@/lib/cuotas-db';
 import { calcularRecargo, type Vencimiento } from '@/lib/cuotas';
 
-// Configuración de cuotas: monto base y tramos de recargo.
+// Configuración de cuotas: monto por tipo de socio y tramos de recargo.
 //
 // Requiere el módulo `configuracion` (admin y presidente). No es un dato de
 // sólo lectura que pueda ver la directiva en general: el precio y los
@@ -25,8 +25,17 @@ const VencimientoSchema = z.object({
   orden: z.number().int().optional(),
 });
 
+// Mayor a cero: un valor en $0 haría que las cuotas de ese tipo nazcan pagadas.
+const MontoSchema = z.number().min(0.01).max(99_999_999)
+  .transform((n) => Math.round(n * 100) / 100);
+
 const BodySchema = z.object({
-  montoBase: z.number().min(0).max(99_999_999).optional(),
+  // Los tres juntos: la pantalla los edita y los guarda como un solo bloque.
+  montos: z.object({
+    cadete: MontoSchema,
+    activo: MontoSchema,
+    benefactor: MontoSchema,
+  }).optional(),
   vencimientos: z.array(VencimientoSchema).max(10).optional(),
 });
 
@@ -53,7 +62,7 @@ export async function GET() {
     // ver el efecto de los porcentajes sin tener que emitir una cuota real.
     const hoy = new Date();
     const ejemplo = calcularRecargo(
-      config.montoBase,
+      config.montos.benefactor,
       hoy.getMonth() + 1,
       hoy.getFullYear(),
       config.vencimientos,
@@ -85,13 +94,13 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const { montoBase, vencimientos } = parsed.data;
-    if (montoBase === undefined && vencimientos === undefined) {
+    const { montos, vencimientos } = parsed.data;
+    if (montos === undefined && vencimientos === undefined) {
       return NextResponse.json({ error: 'No enviaste ningún valor para cambiar' }, { status: 400 });
     }
 
-    if (montoBase !== undefined) {
-      await guardarMontoBase(montoBase);
+    if (montos !== undefined) {
+      await guardarMontos(montos);
     }
 
     if (vencimientos !== undefined) {

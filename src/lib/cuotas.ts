@@ -29,8 +29,25 @@ export interface Vencimiento {
   orden: number;
 }
 
+/**
+ * Tipos de socio que distingue el club. Son los mismos valores del ENUM
+ * `cuotas.tipo_socio`: si se agrega uno, va acá y en la base.
+ */
+export const TIPOS_SOCIO = ['cadete', 'activo', 'benefactor'] as const;
+
+export type TipoSocio = (typeof TIPOS_SOCIO)[number];
+
+export const ETIQUETA_TIPO_SOCIO: Record<TipoSocio, string> = {
+  cadete: 'Cadete',
+  activo: 'Activo',
+  benefactor: 'Benefactor',
+};
+
+/** Valor mensual de la cuota de cada tipo de socio, antes de beca y recargo. */
+export type MontosPorTipo = Record<TipoSocio, number>;
+
 export interface ConfigCuotas {
-  montoBase: number;
+  montos: MontosPorTipo;
   vencimientos: Vencimiento[];
 }
 
@@ -185,7 +202,11 @@ export function calcularRecargo(
    */
   const fechas: { vencimiento: Vencimiento; fecha: Date }[] = override
     ? (() => {
-        const base = typeof override === 'string' ? new Date(`${override}T00:00:00`) : override;
+        // La API manda la columna DATE como ISO completo
+        // ('2026-05-15T00:00:00.000Z'): solo interesa el día.
+        const base = typeof override === 'string'
+          ? new Date(`${override.slice(0, 10)}T00:00:00`)
+          : override;
         const diaBase = activos[0]?.dia ?? 10;
         return activos.map((v) => {
           const f = new Date(base.getTime());

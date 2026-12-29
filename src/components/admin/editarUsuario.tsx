@@ -3,14 +3,15 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
-  ROLES, ROL_LABEL, ROL_DESCRIPCION, esDirectiva, tieneRol, type Rol,
+  esDirectiva, soloLectura, tieneRol, type Rol,
 } from '@/lib/roles';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Hint } from '@/components/admin/ui';
-import { Save, KeyRound, AlertTriangle, Loader2, Check } from 'lucide-react';
+import { SelectorRoles } from '@/components/admin/selectorRoles';
+import { Save, KeyRound, AlertTriangle, Loader2, Shield, User } from 'lucide-react';
 
 export interface UsuarioEditable {
   id: string;
@@ -43,6 +44,13 @@ const FORM_VACIO = {
   password: '',
 };
 
+const SOLAPAS = [
+  { clave: 'roles', etiqueta: 'Rol y permisos', icono: Shield },
+  { clave: 'datos', etiqueta: 'Datos y contraseña', icono: User },
+] as const;
+
+type Solapa = (typeof SOLAPAS)[number]['clave'];
+
 function mismosRoles(a: readonly Rol[], b: readonly Rol[]): boolean {
   return a.length === b.length && a.every((r) => b.includes(r));
 }
@@ -50,6 +58,9 @@ function mismosRoles(a: readonly Rol[], b: readonly Rol[]): boolean {
 /** Qué le pasa a la persona cuando se le cambian los roles. */
 function consecuencia(anterior: readonly Rol[], nuevo: readonly Rol[]): string | null {
   if (mismosRoles(anterior, nuevo)) return null;
+  if (soloLectura(nuevo)) {
+    return 'Va a ver los números del club en el panel, sin poder modificar nada.';
+  }
   if (!esDirectiva(anterior) && esDirectiva(nuevo)) {
     return 'Empieza a tener acceso al panel de administración.';
   }
@@ -80,6 +91,7 @@ export function DialogoEditarUsuario({
   const [form, setForm] = useState({ ...FORM_VACIO });
   const [guardando, setGuardando] = useState(false);
   const [cambioPassword, setCambioPassword] = useState(false);
+  const [solapa, setSolapa] = useState<Solapa>('roles');
 
   useEffect(() => {
     if (!usuario) return;
@@ -95,6 +107,7 @@ export function DialogoEditarUsuario({
       password: '',
     });
     setCambioPassword(false);
+    setSolapa('roles');
   }, [usuario]);
 
   if (!usuario) return null;
@@ -194,154 +207,148 @@ export function DialogoEditarUsuario({
         </DialogHeader>
 
         <form onSubmit={guardar} className="space-y-4">
-          {/* Roles */}
-          <div className="space-y-1.5">
-            <Label>Roles *</Label>
-            <p className="text-[11px] text-dim">
-              Podés asignar más de uno. Los permisos del panel se suman.
-            </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {ROLES.map((r) => {
-                const activo = form.roles.includes(r);
-                const bloqueado = r === 'admin' && adminBloqueado;
-                return (
-                  <button
-                    key={r}
-                    type="button"
-                    disabled={bloqueado}
-                    onClick={() => alternarRol(r)}
-                    aria-pressed={activo}
-                    title={
-                      bloqueado
-                        ? 'No se puede quitar el rol de administrador'
-                        : ROL_DESCRIPCION[r]
-                    }
-                    className={
-                      activo
-                        ? 'min-w-0 rounded-lg border border-brand bg-brand/10 p-2.5 text-left transition-colors'
-                        : bloqueado
-                          ? 'min-w-0 cursor-not-allowed rounded-lg border border-line bg-surface-2 p-2.5 text-left opacity-40'
-                          : 'min-w-0 rounded-lg border border-line bg-surface-2 p-2.5 text-left transition-colors hover:border-line-strong'
-                    }
-                  >
-                    <span className="flex items-center gap-1.5 text-sm font-semibold leading-tight text-main">
-                      {activo && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
-                      {ROL_LABEL[r]}
-                    </span>
-                    <span className="mt-0.5 block text-[10px] leading-tight text-dim">
-                      {ROL_DESCRIPCION[r]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {form.roles.length === 0 && (
-              <p className="text-[11px] text-danger">Elegí al menos un rol.</p>
-            )}
+          <div role="tablist" aria-label="Secciones del usuario" className="inline-flex flex-wrap rounded-lg border border-line bg-surface p-0.5">
+            {SOLAPAS.map((s) => (
+              <button
+                key={s.clave}
+                type="button"
+                role="tab"
+                aria-selected={solapa === s.clave}
+                onClick={() => setSolapa(s.clave)}
+                className={
+                  solapa === s.clave
+                    ? 'flex items-center gap-1.5 rounded-md bg-surface-3 px-3 py-1.5 text-sm font-medium text-main transition-colors'
+                    : 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-main'
+                }
+              >
+                <s.icono className="h-4 w-4" />
+                {s.etiqueta}
+              </button>
+            ))}
           </div>
 
-          {consecuenciaRol && (
-            <div className="flex items-start gap-2 rounded-lg border border-info/25 bg-info/10 px-3 py-2 text-xs text-info">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                {consecuenciaRol}{' '}
-                <strong>Tiene que cerrar sesión y volver a entrar</strong> para que
-                el cambio le aplique.
-              </span>
-            </div>
-          )}
-
-          {soyYo && tieneRol(rolesActuales, 'admin') && (
-            <Hint>
-              Estás editando tu propia cuenta. No podés quitarte el rol de
-              administrador, pero sí sumar otros roles.
-            </Hint>
-          )}
-
-          {!soyYo && tieneRol(rolesActuales, 'admin') && soyElUnicoAdmin && (
-            <Hint tone="warn">
-              Es el único administrador del club. Para quitarle ese rol, primero
-              creá otro administrador.
-            </Hint>
-          )}
-
-          {/* Datos */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="e-nombre">Nombre</Label>
-              <Input id="e-nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-apellido">Apellido</Label>
-              <Input id="e-apellido" value={form.apellido} onChange={(e) => setForm({ ...form, apellido: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-correo">Email</Label>
-              <Input id="e-correo" type="email" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-dni">DNI</Label>
-              <Input id="e-dni" value={form.dni} onChange={(e) => setForm({ ...form, dni: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-cuil">CUIL</Label>
-              <Input id="e-cuil" value={form.cuil} onChange={(e) => setForm({ ...form, cuil: e.target.value })} placeholder="XX-XXXXXXXX-X" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-telefono">Teléfono</Label>
-              <Input id="e-telefono" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="e-direccion">Dirección</Label>
-              <Input id="e-direccion" value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} />
-            </div>
-          </div>
-
-          {emailCambiado && (
-            <Hint tone="warn">
-              Al cambiar el email, la cuenta queda <strong>sin verificar</strong> y
-              se le manda un correo a la dirección nueva para que la confirme.
-              Hasta que lo haga, no puede entrar.
-            </Hint>
-          )}
-
-          {/* Contraseña */}
-          <div className="rounded-lg border border-line bg-surface-2 p-3">
-            {!cambioPassword ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted">Contraseña: no se puede ver, solo cambiar.</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => setCambioPassword(true)}>
-                  <KeyRound className="h-4 w-4" />Cambiar contraseña
-                </Button>
+          {solapa === 'roles' && (
+            <>
+              {/* Roles */}
+              <div className="space-y-1.5">
+                <Label>Roles *</Label>
+                <p className="text-[11px] text-dim">
+                  Podés asignar más de uno. Los permisos del panel se suman.
+                </p>
+                <SelectorRoles roles={form.roles} onAlternar={alternarRol} adminBloqueado={adminBloqueado} />
+                {form.roles.length === 0 && (
+                  <p className="text-[11px] text-danger">Elegí al menos un rol.</p>
+                )}
               </div>
-            ) : (
-              <div className="space-y-2">
-                <Label htmlFor="e-password">Contraseña nueva *</Label>
-                <Input
-                  id="e-password"
-                  type="text"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="Mínimo 6 caracteres"
-                  minLength={6}
-                  autoComplete="off"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-dim">
-                    Se la entregás a la persona. Anotala: no se puede recuperar.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => { setCambioPassword(false); setForm({ ...form, password: '' }); }}
-                  >
-                    Cancelar
-                  </Button>
+
+              {consecuenciaRol && (
+                <div className="flex items-start gap-2 rounded-lg border border-info/25 bg-info/10 px-3 py-2 text-xs text-info">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {consecuenciaRol}{' '}
+                    <strong>Tiene que cerrar sesión y volver a entrar</strong> para que
+                    el cambio le aplique.
+                  </span>
+                </div>
+              )}
+
+              {soyYo && tieneRol(rolesActuales, 'admin') && (
+                <Hint>
+                  Estás editando tu propia cuenta. No podés quitarte el rol de
+                  administrador, pero sí sumar otros roles.
+                </Hint>
+              )}
+
+              {!soyYo && tieneRol(rolesActuales, 'admin') && soyElUnicoAdmin && (
+                <Hint tone="warn">
+                  Es el único administrador del club. Para quitarle ese rol, primero
+                  creá otro administrador.
+                </Hint>
+              )}
+            </>
+          )}
+
+          {solapa === 'datos' && (
+            <>
+              {/* Datos */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-nombre">Nombre</Label>
+                  <Input id="e-nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-apellido">Apellido</Label>
+                  <Input id="e-apellido" value={form.apellido} onChange={(e) => setForm({ ...form, apellido: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-correo">Email</Label>
+                  <Input id="e-correo" type="email" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-dni">DNI</Label>
+                  <Input id="e-dni" value={form.dni} onChange={(e) => setForm({ ...form, dni: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-cuil">CUIL</Label>
+                  <Input id="e-cuil" value={form.cuil} onChange={(e) => setForm({ ...form, cuil: e.target.value })} placeholder="XX-XXXXXXXX-X" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="e-telefono">Teléfono</Label>
+                  <Input id="e-telefono" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="e-direccion">Dirección</Label>
+                  <Input id="e-direccion" value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} />
                 </div>
               </div>
-            )}
-          </div>
+
+              {emailCambiado && (
+                <Hint tone="warn">
+                  Al cambiar el email, la cuenta queda <strong>sin verificar</strong> y
+                  se le manda un correo a la dirección nueva para que la confirme.
+                  Hasta que lo haga, no puede entrar.
+                </Hint>
+              )}
+
+              {/* Contraseña */}
+              <div className="rounded-lg border border-line bg-surface-2 p-3">
+                {!cambioPassword ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted">Contraseña: no se puede ver, solo cambiar.</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setCambioPassword(true)}>
+                      <KeyRound className="h-4 w-4" />Cambiar contraseña
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="e-password">Contraseña nueva *</Label>
+                    <Input
+                      id="e-password"
+                      type="text"
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      placeholder="Mínimo 6 caracteres"
+                      minLength={6}
+                      autoComplete="off"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-dim">
+                        Se la entregás a la persona. Anotala: no se puede recuperar.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => { setCambioPassword(false); setForm({ ...form, password: '' }); }}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           <DialogFooter className="!mx-0 !mb-0 !rounded-none !border-0 !bg-transparent !p-0">
             <Button type="button" variant="outline" onClick={onCerrar}>Cancelar</Button>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { calcularRecargo, type Vencimiento, type ResultadoRecargo } from '@/lib/cuotas';
+import { calcularRecargo, type MontosPorTipo, type Vencimiento, type ResultadoRecargo } from '@/lib/cuotas';
 
 // Configuración de cuotas para el cliente.
 //
@@ -12,7 +12,7 @@ import { calcularRecargo, type Vencimiento, type ResultadoRecargo } from '@/lib/
 // verían cifras que no cierran entre sí.
 
 export interface ConfigCuotasCliente {
-  montoBase: number;
+  montos: MontosPorTipo;
   vencimientos: Vencimiento[];
   /** true solo si el admin cargó credenciales de MercadoPago y habilitó el cobro. */
   pagoOnlineHabilitado?: boolean;
@@ -39,6 +39,16 @@ export async function obtenerConfigCuotas(): Promise<ConfigCuotasCliente> {
   } finally {
     enVuelo = null;
   }
+}
+
+/**
+ * Descarta la configuración cacheada.
+ *
+ * Hay que llamarla después de guardar en Configuración: sin esto, Pagos sigue
+ * precargando los valores viejos hasta que se recarga la página entera.
+ */
+export function olvidarConfigCuotas() {
+  cache = null;
 }
 
 /**

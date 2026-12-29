@@ -4,7 +4,7 @@ import { query, execute, insert, uuid } from '@/lib/db';
 import { requireAuth, type AuthUser } from '@/lib/auth';
 import { tablasDe } from '@/lib/constants';
 import { getView, buildViewSql } from '@/lib/views';
-import { esDirectiva, rolesDeUsuario, tieneRol } from '@/lib/roles';
+import { esDirectiva, rolesDePortal, rolesDeUsuario, rolPrincipal, tieneRol } from '@/lib/roles';
 import { aplicarFiltrosPublicos } from '@/lib/publico';
 import { opinionVeda } from '@/lib/consentimientos';
 import { opinionVigente, tieneConsentimiento } from '@/lib/consentimientos-db';
@@ -166,7 +166,14 @@ export async function POST(request: NextRequest) {
     if ('error' in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    const { user } = auth;
+
+    // Sin este recorte un revisor de cuentas pasaría por directiva y podría
+    // escribir desde acá lo que /api/admin/query le niega.
+    const roles = rolesDePortal(rolesDeUsuario(auth.user));
+    if (roles.length === 0) {
+      return NextResponse.json({ error: 'Tu cargo no tiene portal de socio' }, { status: 403 });
+    }
+    const user: AuthUser = { ...auth.user, rol: rolPrincipal(roles), roles };
 
     const leido = await leerJson(request);
     if (!leido.ok) return RESP_BAD_JSON();

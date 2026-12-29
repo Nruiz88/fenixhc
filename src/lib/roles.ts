@@ -15,9 +15,13 @@ export const ROLES = [
   'tesorero',
   'vocal_titular',
   'vocal_suplente',
+  // Fiscalización
+  'revisor_titular',
+  'revisor_suplente',
   // Socios
   'socio_benefactor',
   'socio_cadete',
+  'socio_adherente',
 ] as const;
 
 export type Rol = (typeof ROLES)[number];
@@ -30,8 +34,11 @@ export const ROL_LABEL: Record<Rol, string> = {
   tesorero: 'Tesorero',
   vocal_titular: 'Vocal Titular',
   vocal_suplente: 'Vocal Suplente',
+  revisor_titular: 'Revisor de Cuentas Titular',
+  revisor_suplente: 'Revisor de Cuentas Suplente',
   socio_benefactor: 'Socio Benefactor',
   socio_cadete: 'Socio Cadete',
+  socio_adherente: 'Socio Adherente',
 };
 
 /** Roles que pueden entrar al panel de administracion. */
@@ -42,6 +49,28 @@ export const ROLES_DIRECTIVA: Rol[] = [
   'tesorero',
   'vocal_titular',
   'vocal_suplente',
+  'revisor_titular',
+  'revisor_suplente',
+];
+
+/**
+ * Cargos que entran al panel solo a mirar.
+ *
+ * El revisor de cuentas controla lo que hizo la tesorería. Si pudiera además
+ * cargar o corregir un movimiento, estaría controlando su propio trabajo. Por
+ * eso no alcanza con esconderle los botones: las APIs también rechazan la
+ * escritura (ver `soloLectura` y `puedeEscribir`).
+ */
+export const ROLES_SOLO_LECTURA: readonly Rol[] = ['revisor_titular', 'revisor_suplente'];
+
+/** Los roles agrupados como los muestra el selector de Usuarios. */
+export const GRUPOS_ROL: readonly { titulo: string; roles: readonly Rol[] }[] = [
+  {
+    titulo: 'Comisión directiva',
+    roles: ['admin', 'presidente', 'secretario', 'tesorero', 'vocal_titular', 'vocal_suplente'],
+  },
+  { titulo: 'Revisión de cuentas', roles: ROLES_SOLO_LECTURA },
+  { titulo: 'Socios', roles: ['socio_benefactor', 'socio_cadete', 'socio_adherente'] },
 ];
 
 /** Roles que el publico puede elegir al registrarse (nunca un cargo). */
@@ -55,8 +84,11 @@ export const ROL_DESCRIPCION: Record<Rol, string> = {
   tesorero: 'Cuotas, pagos, finanzas y reportes.',
   vocal_titular: 'Consulta de socios, jugadores y partidos.',
   vocal_suplente: 'Igual que Vocal Titular.',
+  revisor_titular: 'Ve pagos, finanzas y contabilidad. No puede modificar nada.',
+  revisor_suplente: 'Igual que Revisor Titular.',
   socio_benefactor: 'Gestiona las cuotas de sus hijos y sus reservas.',
   socio_cadete: 'Su ficha, DNI, reservas y galería.',
+  socio_adherente: 'Su perfil, reservas, fotos y avisos. Sin jugadores a cargo.',
 };
 
 export function isRol(v: unknown): v is Rol {
@@ -86,8 +118,11 @@ export const ORDEN_PRINCIPAL: readonly Rol[] = [
   'tesorero',
   'vocal_titular',
   'vocal_suplente',
+  'revisor_titular',
+  'revisor_suplente',
   'socio_benefactor',
   'socio_cadete',
+  'socio_adherente',
 ];
 
 /**
@@ -241,6 +276,17 @@ const PERMISOS_VOCAL: readonly Modulo[] = [
   'junta',
 ];
 
+// Los mismos números que ve el tesorero, sin las pantallas de personas. Es
+// acceso de consulta: ver ROLES_SOLO_LECTURA.
+const PERMISOS_REVISOR: readonly Modulo[] = [
+  'dashboard',
+  'pagos',
+  'finanzas',
+  'reportes',
+  'contabilidad',
+  'junta',
+];
+
 // Los socios no tienen NINGÚN módulo del panel, ni siquiera el dashboard: el
 // suyo está en su portal (/socio-benefactor/dashboard). Incluir 'dashboard'
 // acá no era un problema de seguridad — el proxy bloquea /admin antes de
@@ -255,8 +301,11 @@ export const PERMISOS: Record<Rol, readonly Modulo[]> = {
   tesorero: PERMISOS_TESORERO,
   vocal_titular: PERMISOS_VOCAL,
   vocal_suplente: PERMISOS_VOCAL,
+  revisor_titular: PERMISOS_REVISOR,
+  revisor_suplente: PERMISOS_REVISOR,
   socio_benefactor: SIN_PERMISOS,
   socio_cadete: SIN_PERMISOS,
+  socio_adherente: SIN_PERMISOS,
 };
 
 /**
@@ -278,6 +327,35 @@ export function tieneModulo(
 ): boolean {
   const lista = Array.isArray(rol) ? rol : rol ? [rol] : [];
   return lista.some((r) => !!PERMISOS[r as Rol]?.includes(modulo));
+}
+
+/**
+ * ¿Entra al panel solo a mirar?
+ *
+ * Con varios cargos los permisos se suman: un revisor que además fuera
+ * tesorero escribe por su cargo de tesorero.
+ */
+export function soloLectura(roles: readonly Rol[]): boolean {
+  const cargos = roles.filter((r) => ROLES_DIRECTIVA.includes(r));
+  return cargos.length > 0 && cargos.every((r) => ROLES_SOLO_LECTURA.includes(r));
+}
+
+/** ¿Alguno de los roles puede MODIFICAR datos del módulo, no solo verlos? */
+export function puedeEscribir(roles: readonly Rol[], modulo: Modulo): boolean {
+  return tieneModulo(roles.filter((r) => !ROLES_SOLO_LECTURA.includes(r)), modulo);
+}
+
+/**
+ * Roles con los que la persona actúa en su portal de socio.
+ *
+ * La directiva opera en el portal sin el recorte por dueño de fila. El revisor
+ * no: si además es socio, en el portal vale solo como socio. Puede devolver una
+ * lista vacía (un revisor que no es socio no tiene portal).
+ */
+export function rolesDePortal(roles: readonly Rol[]): Rol[] {
+  return soloLectura(roles)
+    ? roles.filter((r) => !ROLES_DIRECTIVA.includes(r))
+    : [...roles];
 }
 
 /** Modulo al que pertenece una ruta del panel, para protegerla. */
@@ -344,8 +422,11 @@ export const PORTAL_POR_ROL: Record<Rol, string> = {
   tesorero: '/admin/dashboard',
   vocal_titular: '/admin/dashboard',
   vocal_suplente: '/admin/dashboard',
+  revisor_titular: '/admin/dashboard',
+  revisor_suplente: '/admin/dashboard',
   socio_benefactor: '/socio-benefactor/dashboard',
   socio_cadete: '/socio-cadete/dashboard',
+  socio_adherente: '/socio-adherente/dashboard',
 };
 
 /**
@@ -359,5 +440,6 @@ export function portalDeRoles(roles: readonly Rol[]): string {
   if (esDirectiva(roles)) return PORTAL_POR_ROL[rolPrincipal(roles)];
   if (roles.includes('socio_benefactor')) return PORTAL_POR_ROL.socio_benefactor;
   if (roles.includes('socio_cadete')) return PORTAL_POR_ROL.socio_cadete;
+  if (roles.includes('socio_adherente')) return PORTAL_POR_ROL.socio_adherente;
   return '/';
 }
