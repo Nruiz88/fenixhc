@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { PageHeader, StatCard, Panel, EmptyState, StatusPill, Toolbar } from '@/components/admin/ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { DialogoEditarUsuario, type UsuarioEditable } from '@/components/admin/editarUsuario';
+import { SelectorRoles } from '@/components/admin/selectorRoles';
 import { Confirmar } from '@/components/admin/confirmar';
 import { Paginacion } from '@/components/admin/paginacion';
 import { Users, UserCheck, Shield, UserPlus, Search, X, Check, Copy, Pencil, MailWarning, Trash2 } from 'lucide-react';
@@ -43,8 +44,11 @@ const TONO_ROL: Record<Rol, 'brand' | 'info' | 'ok' | 'warn' | 'neutral'> = {
   tesorero: 'ok',
   vocal_titular: 'warn',
   vocal_suplente: 'warn',
+  revisor_titular: 'ok',
+  revisor_suplente: 'ok',
   socio_benefactor: 'neutral',
   socio_cadete: 'neutral',
+  socio_adherente: 'neutral',
 };
 
 export default function AdminUsuariosPage() {
@@ -435,33 +439,7 @@ export default function AdminUsuariosPage() {
                     Podés elegir más de uno (por ejemplo, socio benefactor y secretario).
                     El primero de la jerarquía define el portal de entrada.
                   </p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {ROLES.map((r) => {
-                      const activo = form.roles.includes(r);
-                      return (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => alternarRol(r)}
-                          aria-pressed={activo}
-                          title={ROL_DESCRIPCION[r]}
-                          className={
-                            activo
-                              ? 'min-w-0 rounded-lg border border-brand bg-brand/10 p-2.5 text-left transition-colors'
-                              : 'min-w-0 rounded-lg border border-line bg-surface-2 p-2.5 text-left transition-colors hover:border-line-strong'
-                          }
-                        >
-                          <span className="flex items-center gap-1.5 text-sm font-semibold leading-tight text-main">
-                            {activo && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
-                            {ROL_LABEL[r]}
-                          </span>
-                          <span className="mt-0.5 block text-[10px] leading-tight text-dim">
-                            {ROL_DESCRIPCION[r]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SelectorRoles roles={form.roles} onAlternar={alternarRol} />
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

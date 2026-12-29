@@ -48,6 +48,13 @@ const TABLAS_ADMIN: string[] = [
 // con requireModulo() en cada endpoint.
 const TABLAS_DIRECTIVA: string[] = TABLAS_ADMIN;
 
+// El revisor de cuentas consulta solo lo económico. No lee fichas, contactos ni
+// reservas: de quién es cada cuota lo resuelven las vistas de abajo.
+const TABLAS_REVISOR: string[] = ['cuotas', 'finanzas'];
+
+/** Vistas de /api/admin/query que puede leer un cargo de solo lectura. */
+export const VISTAS_SOLO_LECTURA: readonly string[] = ['admin_cuotas', 'admin_familias'];
+
 export const TABLES_BY_ROLE: Record<Rol, string[]> = {
   admin: TABLAS_ADMIN,
   presidente: TABLAS_DIRECTIVA,
@@ -55,12 +62,16 @@ export const TABLES_BY_ROLE: Record<Rol, string[]> = {
   tesorero: TABLAS_DIRECTIVA,
   vocal_titular: TABLAS_DIRECTIVA,
   vocal_suplente: TABLAS_DIRECTIVA,
+  revisor_titular: TABLAS_REVISOR,
+  revisor_suplente: TABLAS_REVISOR,
   socio_benefactor: TABLAS_BENEFACTOR,
   socio_cadete: TABLAS_CADETE,
+  // Sin jugadores a cargo: no lee fichas, familias ni cuotas.
+  socio_adherente: TABLAS_SOCIO,
 };
 
 // Route protection: los socios van a su portal, la directiva al panel.
-export const PROTECTED_ROUTES = ['/admin', '/socio-benefactor', '/socio-cadete'];
+export const PROTECTED_ROUTES = ['/admin', '/socio-benefactor', '/socio-cadete', '/socio-adherente'];
 
 export function isProtectedRoute(pathname: string): boolean {
   return PROTECTED_ROUTES.some((route) => pathname.startsWith(route));

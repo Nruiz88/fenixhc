@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { money, mesNombre, fecha, periodo as fmtPeriodo } from '@/lib/format';
 import { mysqlDateTime } from '@/lib/dates';
 import { useConfigCuotas } from '@/lib/useConfigCuotas';
+import { usePuedeEscribir } from '@/lib/usePuedeEscribir';
 import { aplicarBeca, ETIQUETA_TIPO_SOCIO, TIPOS_SOCIO, type TipoSocio } from '@/lib/cuotas';
 import { PageHeader, StatCard, Panel, EmptyState, StatusPill, Toolbar, Hint, tonoEstadoCuota } from '@/components/admin/ui';
 import { Confirmar } from '@/components/admin/confirmar';
@@ -62,6 +63,7 @@ const METODOS = [
 
 export default function AdminPagos() {
   const { calcular, listo: configLista, config } = useConfigCuotas();
+  const puedeEditar = usePuedeEscribir('pagos');
   const [cuotas, setCuotas] = useState<any[]>([]);
   const [familias, setFamilias] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -415,7 +417,7 @@ export default function AdminPagos() {
       <PageHeader
         title="Pagos de cuotas"
         description="Emitir las cuotas del mes, aprobar comprobantes y registrar pagos."
-        actions={
+        actions={puedeEditar && (
           <>
             <Button variant="outline" onClick={abrirAlta}>
               <Plus className="h-4 w-4" />Registrar pago
@@ -424,8 +426,15 @@ export default function AdminPagos() {
               <CalendarPlus className="h-4 w-4" />Emitir cuotas
             </Button>
           </>
-        }
+        )}
       />
+
+      {puedeEditar === false && (
+        <Hint>
+          Tu cargo es de revisión: podés ver todo lo de esta pantalla, pero no
+          modificarlo.
+        </Hint>
+      )}
 
       {resumen.conComprobante > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/25 bg-warn/10 px-4 py-3">
@@ -560,7 +569,7 @@ export default function AdminPagos() {
                 : 'Probá con otro nombre, otro mes o quitá los filtros.'
             }
             action={
-              cuotas.length === 0 ? (
+              cuotas.length === 0 ? puedeEditar && (
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button onClick={abrirEmision}>
                     <CalendarPlus className="h-4 w-4" />Emitir cuotas
@@ -669,7 +678,7 @@ export default function AdminPagos() {
                         <Eye className="h-4 w-4" />
                       </Button>
                     )}
-                    {c.estado === 'pendiente' && (
+                    {puedeEditar && c.estado === 'pendiente' && (
                       <Button
                         size="sm"
                         variant="success"
@@ -735,7 +744,7 @@ export default function AdminPagos() {
                 diasParaProximo={recModal.diasParaProximo}
               />
 
-              {aVer.estado === 'pendiente' && (
+              {puedeEditar && aVer.estado === 'pendiente' && (
                 <DialogFooter className="!mx-0 !mb-0 !rounded-none !border-0 !bg-transparent !p-0">
                   <Button variant="outline" onClick={() => setARechazar(aVer)}>
                     <XCircle className="h-4 w-4" />Rechazar

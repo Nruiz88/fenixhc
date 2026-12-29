@@ -33,8 +33,11 @@ const ROLE_LABEL_UI: Record<string, string> = {
   tesorero: 'Panel de la Directiva',
   vocal_titular: 'Panel de la Directiva',
   vocal_suplente: 'Panel de la Directiva',
+  revisor_titular: 'Panel de la Directiva',
+  revisor_suplente: 'Panel de la Directiva',
   socio_benefactor: 'Mi Cuenta',
   socio_cadete: 'Mi Cuenta',
+  socio_adherente: 'Mi Cuenta',
 };
 
 export function Navbar() {

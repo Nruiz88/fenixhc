@@ -185,10 +185,15 @@ export const MANUAL: SeccionManual[] = [
         modulo: 'usuarios',
         pasos: [
           { texto: 'En «Usuarios», presioná «Editar usuario» en la fila de esa persona.' },
-          { texto: 'Cambiá el rol.' },
+          {
+            texto: 'En la solapa «Rol y permisos», marcá o desmarcá los roles.',
+            nota: 'Están agrupados en comisión directiva, revisión de cuentas y socios. Los datos y la contraseña están en la otra solapa.',
+          },
           { texto: 'Presioná «Guardar cambios».' },
         ],
         avisos: [
+          'Los revisores de cuentas ven pagos, finanzas, reportes y contabilidad, pero no pueden cargar, aprobar ni borrar nada.',
+          'El socio adherente entra a su portal con perfil, reservas, fotos y avisos. No tiene jugadores ni cuotas a cargo.',
           'El cambio de rol no reinicia la sesión abierta. Si querés que deje de ver lo que ya no le toca, que vuelva a entrar.',
         ],
       },

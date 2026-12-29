@@ -81,6 +81,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(portalDeRoles(roles), request.url));
   }
 
+  if (
+    pathname.startsWith('/socio-adherente') &&
+    !tieneRol(roles, 'socio_adherente') &&
+    !esDirectiva(roles)
+  ) {
+    return NextResponse.redirect(new URL(portalDeRoles(roles), request.url));
+  }
+
   return NextResponse.next();
 }
 

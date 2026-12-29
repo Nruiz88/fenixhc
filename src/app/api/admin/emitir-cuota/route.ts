@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
-import { requireModulo } from '@/lib/auth';
+import { requireEscritura } from '@/lib/auth';
 import { query, transaccion, uuid } from '@/lib/db';
 import { aplicarBeca, TIPOS_SOCIO } from '@/lib/cuotas';
 import { mesNombre } from '@/lib/format';
@@ -29,7 +29,7 @@ function mensajeError(err: unknown): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireModulo('pagos');
+    const auth = await requireEscritura('pagos');
     if ('error' in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }

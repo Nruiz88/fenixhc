@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import type { NextRequest, NextResponse } from 'next/server';
 import {
-  isRol, esDirectiva, tieneModulo, normalizarRoles, rolPrincipal, rolesDeUsuario,
+  isRol, esDirectiva, tieneModulo, puedeEscribir, normalizarRoles, rolPrincipal, rolesDeUsuario,
   type Rol, type Modulo,
 } from './roles';
 import { queryOne } from './db';
@@ -269,6 +269,23 @@ export async function requireModulo(modulo: Modulo): Promise<
   if ('error' in auth) return auth;
   if (!tieneModulo(rolesDeUsuario(auth.user), modulo)) {
     return { error: 'Sin permisos para este módulo', status: 403 };
+  }
+  return auth;
+}
+
+/**
+ * Igual que requireModulo, para los endpoints que modifican datos.
+ *
+ * Tener el módulo alcanza para ver; un cargo de solo lectura (revisor de
+ * cuentas) no puede escribir en él.
+ */
+export async function requireEscritura(modulo: Modulo): Promise<
+  { user: AuthUser } | { error: string; status: number }
+> {
+  const auth = await requireModulo(modulo);
+  if ('error' in auth) return auth;
+  if (!puedeEscribir(rolesDeUsuario(auth.user), modulo)) {
+    return { error: 'Tu cargo es de solo lectura: no puede modificar datos', status: 403 };
   }
   return auth;
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { puede } from '@/lib/capacidades';
 import { Panel, EmptyState, StatusPill, Hint, Toolbar } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,8 +29,14 @@ interface Parte {
   autor_nombre: string | null;
 }
 
-export function TabPartes() {
-  const [tipo, setTipo] = useState<'administrativo' | 'financiero'>('administrativo');
+export function TabPartes({ roles }: { roles: readonly string[] }) {
+  // Se ofrecen solo los partes que el cargo puede leer: el tesorero y los
+  // revisores de cuentas entran directo al de ingresos y egresos.
+  const veAdministrativo = puede(roles, 'ver_parte_administrativo');
+  const veFinanciero = puede(roles, 'ver_parte_financiero');
+  const [tipo, setTipo] = useState<'administrativo' | 'financiero'>(
+    veAdministrativo ? 'administrativo' : 'financiero'
+  );
   const { datos, cargando, fallo, recargar } = useJunta<{
     tipo: string;
     lista: Parte[];
@@ -78,28 +85,32 @@ export function TabPartes() {
       >
         <div className="border-b border-line p-3">
           <Toolbar>
-            <button
-              type="button"
-              onClick={() => setTipo('administrativo')}
-              className={
-                tipo === 'administrativo'
-                  ? 'rounded-md bg-surface-3 px-3 py-1.5 text-sm font-medium text-main'
-                  : 'rounded-md px-3 py-1.5 text-sm text-muted hover:text-main'
-              }
-            >
-              Administrativo
-            </button>
-            <button
-              type="button"
-              onClick={() => setTipo('financiero')}
-              className={
-                tipo === 'financiero'
-                  ? 'rounded-md bg-surface-3 px-3 py-1.5 text-sm font-medium text-main'
-                  : 'rounded-md px-3 py-1.5 text-sm text-muted hover:text-main'
-              }
-            >
-              Ingresos y egresos
-            </button>
+            {veAdministrativo && (
+              <button
+                type="button"
+                onClick={() => setTipo('administrativo')}
+                className={
+                  tipo === 'administrativo'
+                    ? 'rounded-md bg-surface-3 px-3 py-1.5 text-sm font-medium text-main'
+                    : 'rounded-md px-3 py-1.5 text-sm text-muted hover:text-main'
+                }
+              >
+                Administrativo
+              </button>
+            )}
+            {veFinanciero && (
+              <button
+                type="button"
+                onClick={() => setTipo('financiero')}
+                className={
+                  tipo === 'financiero'
+                    ? 'rounded-md bg-surface-3 px-3 py-1.5 text-sm font-medium text-main'
+                    : 'rounded-md px-3 py-1.5 text-sm text-muted hover:text-main'
+                }
+              >
+                Ingresos y egresos
+              </button>
+            )}
           </Toolbar>
         </div>
 

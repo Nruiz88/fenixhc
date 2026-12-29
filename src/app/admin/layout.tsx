@@ -191,6 +191,14 @@ function Sidebar({
             <UserCheck className="h-4 w-4" /> Mi ficha
           </Link>
         )}
+        {tieneRol(roles ?? [], 'socio_adherente') && (
+          <Link
+            href="/socio-adherente/dashboard"
+            className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-main"
+          >
+            <UserCheck className="h-4 w-4" /> Mi portal
+          </Link>
+        )}
         <Link
           href="/"
           className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-main"

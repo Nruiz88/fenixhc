@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { query, execute, insert, uuid } from '@/lib/db';
 import { requireDirectiva } from '@/lib/auth';
-import { TABLES_BY_ROLE } from '@/lib/constants';
+import { tablasDe, VISTAS_SOLO_LECTURA } from '@/lib/constants';
+import { esDirectiva, rolesDeUsuario, soloLectura } from '@/lib/roles';
 import { getView, buildViewSql } from '@/lib/views';
 
 const ALLOWED_OPERATIONS = ['select', 'insert', 'update', 'delete', 'upsert'] as const;
@@ -101,10 +102,23 @@ export async function POST(request: NextRequest) {
     const body = leido.data as any;
     const { table, view, operation = 'select', filters, data, columns, limit, order, single } = body;
 
+    // Un revisor de cuentas entra al panel a mirar. Esconder los botones no
+    // alcanza: este endpoint es el que escribe, así que el corte va acá.
+    const cargos = rolesDeUsuario(auth.user).filter((r) => esDirectiva(r));
+    if (operation !== 'select' && soloLectura(cargos)) {
+      return NextResponse.json(
+        { error: 'Tu cargo es de solo lectura: no puede modificar datos' },
+        { status: 403 }
+      );
+    }
+
     // Vista nombrada (JOINs predefinidos en el servidor). Solo lectura.
     if (view) {
       if (operation !== 'select') {
         return NextResponse.json({ error: 'Las vistas solo admiten lectura' }, { status: 400 });
+      }
+      if (soloLectura(cargos) && !VISTAS_SOLO_LECTURA.includes(view)) {
+        return NextResponse.json({ error: 'Vista no válida para tu cargo' }, { status: 403 });
       }
       const def = getView(view);
       if (!def || !def.allowed(auth.user)) {
@@ -114,7 +128,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ data: rows.map(def.shape) });
     }
 
-    if (!table || !TABLES_BY_ROLE.admin.includes(table)) {
+    if (!table || !tablasDe(cargos).includes(table)) {
       return NextResponse.json({ error: 'Tabla no válida' }, { status: 400 });
     }
 

@@ -71,6 +71,11 @@ mariadb -h localhost -u fenix -p'TU_CLAVE_LOCAL' < mariadb/02_seed.sql
   del descuento). **Sin ella la pantalla Becados y las cuotas con descuento
   fallan.**
 
+- `mariadb/18_roles_revisores_adherente.sql` → agrega al ENUM los roles
+  `revisor_titular`, `revisor_suplente` y `socio_adherente`. **Sin ella, asignar
+  uno de esos roles da error.** No volver a correr la 05 después de esta: su
+  ENUM no los incluye.
+
 Todas son idempotentes: se pueden volver a correr sin duplicar nada.
 
 > En Coolify el mismo proceso se hace con un solo comando SSH/consola (ver README).
@@ -221,7 +226,7 @@ Marcelo Cabrera (socio benefactor) → Lautaro Cabrera (socio cadete)
 ```
 
 ## Roles y permisos
-El enum `usuarios.rol` tiene 8 valores. La fuente única de los roles y de la
+El enum `usuarios.rol` tiene 11 valores. La fuente única de los roles y de la
 matriz de permisos es `src/lib/roles.ts` (si se agrega un rol, se edita ese
 archivo **y** el ENUM con una migración).
 
@@ -233,8 +238,15 @@ archivo **y** el ENUM con una migración).
 | `tesorero` | `/admin` | Socios, jugadores, pagos, finanzas, reportes, contabilidad |
 | `vocal_titular` | `/admin` | Consulta de socios, jugadores, legajos y partidos |
 | `vocal_suplente` | `/admin` | Igual que Vocal Titular |
+| `revisor_titular` | `/admin` | **Solo lectura** de pagos, finanzas, reportes, contabilidad y parte financiero |
+| `revisor_suplente` | `/admin` | Igual que Revisor de Cuentas Titular |
 | `socio_benefactor` | `/socio-benefactor` | Sus cuotas, sus hijos, reservas, galería |
 | `socio_cadete` | `/socio-cadete` | Su ficha, su DNI, reservas, galería |
+| `socio_adherente` | `/socio-adherente` | Su perfil, reservas, fotos y avisos |
+
+El solo lectura de los revisores lo imponen las APIs (`soloLectura` y
+`requireEscritura`), no solo la pantalla. Un endpoint nuevo que modifique datos
+de un módulo que ellos ven tiene que usar `requireEscritura`.
 
 Las URLs viejas `/padre/*` y `/deportista/*` redirigen con 308 a las nuevas.
 
@@ -270,7 +282,8 @@ muestran roles distintos):
 - Un JWT emitido antes de la migración 05 lleva el rol viejo y se rechaza:
   hay que volver a iniciar sesión.
 
-Migración necesaria: `mariadb/05_roles_directiva.sql`.
+Migraciones necesarias: `mariadb/05_roles_directiva.sql` y
+`mariadb/18_roles_revisores_adherente.sql`.
 
 ## Contabilidad
 `/admin/contabilidad` (módulo `contabilidad`, permiso de admin, presidente y

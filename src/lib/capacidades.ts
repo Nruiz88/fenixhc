@@ -161,6 +161,12 @@ const CAPACIDADES_VOCAL: readonly Capacidad[] = [
   'ver_fotos',
 ];
 
+// Ve los números y las notas internas; no publica, no emite y no carga nada.
+const CAPACIDADES_REVISOR: readonly Capacidad[] = [
+  'ver_comunicacion_interna',
+  'ver_parte_financiero',
+];
+
 export const CAPACIDADES_POR_ROL: Record<Rol, readonly Capacidad[]> = {
   // El admin es la mano derecha: ve todo y escribe todo. Si no puede cargar un
   // documento, el club se frena esperando a que esté el presidente.
@@ -170,8 +176,11 @@ export const CAPACIDADES_POR_ROL: Record<Rol, readonly Capacidad[]> = {
   tesorero: CAPACIDADES_TESORERO,
   vocal_titular: CAPACIDADES_VOCAL,
   vocal_suplente: CAPACIDADES_VOCAL,
+  revisor_titular: CAPACIDADES_REVISOR,
+  revisor_suplente: CAPACIDADES_REVISOR,
   socio_benefactor: [],
   socio_cadete: [],
+  socio_adherente: [],
 };
 
 /** Convierte un rol suelto o una lista en la lista de roles a evaluar. */
@@ -228,4 +237,4 @@ export function esTesorero(rol: string | readonly string[] | undefined | null): 
  *    deja de ser interna.
  *  - `ver_parte_financiero`: los números del club.
  *  - `gestionar_seguro`: los datos de salud de los pibes.
- */
+ */

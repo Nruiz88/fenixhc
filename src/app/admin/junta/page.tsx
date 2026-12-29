@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getCurrentUser } from '@/lib/auth-client';
-import { puede, esTesorero, ETIQUETA_CAPACIDAD, type Capacidad } from '@/lib/capacidades';
+import { puede, ETIQUETA_CAPACIDAD, type Capacidad } from '@/lib/capacidades';
 import { rolesDeUsuario } from '@/lib/roles';
 import { PageHeader, Panel, Hint } from '@/components/admin/ui';
 import { cn } from '@/lib/utils';
@@ -33,7 +33,7 @@ interface Tab {
   etiqueta: string;
   capacidad: Capacidad;
   icono: typeof PageHeader;
-  Componente: React.ComponentType;
+  Componente: React.ComponentType<{ roles: readonly string[] }>;
 }
 
 const TABS: Tab[] = [
@@ -107,12 +107,9 @@ export default function JuntaDirectiva() {
   const visibles = useMemo(
     () =>
       TABS.filter((t) => {
-        // El tesorero no tiene el parte administrativo, pero sí el financiero.
-        // Si además tiene otro cargo (por ejemplo secretario), los permisos se
-        // suman y la pestaña sigue siendo la misma.
-        if (roles && esTesorero(roles) && t.clave === 'partes') {
-          return puede(roles, 'ver_parte_financiero');
-        }
+        // El tesorero y los revisores de cuentas no tienen el parte
+        // administrativo, pero sí el financiero.
+        if (t.clave === 'partes' && puede(roles, 'ver_parte_financiero')) return true;
         return puede(roles, t.capacidad);
       }),
     [roles]
@@ -170,7 +167,7 @@ export default function JuntaDirectiva() {
         ))}
       </nav>
 
-      {Actual && <Actual />}
+      {Actual && <Actual roles={roles ?? []} />}
 
       {/* Para qué son las cosas, en una sola línea. La matriz de capacidades es
           larga y cuando algo no aparece lo natural es pensar que es un error. */}
