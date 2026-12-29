@@ -20,7 +20,7 @@
 //    5 de abril o el 30.
 
 import { query } from './db';
-import { calcularRecargo, ETIQUETA_TIPO_SOCIO, type TipoSocio } from './cuotas';
+import { calcularRecargo } from './cuotas';
 import { leerConfigCuotasSegura } from './cuotas-db';
 
 const n = (v: unknown): number => {
@@ -160,10 +160,6 @@ const TRAMOS: { clave: string; etiqueta: string; entra: (pct: number) => boolean
   { clave: 'r2', etiqueta: 'Segundo recargo', entra: (pct) => pct > 10 && pct <= 20 },
   { clave: 'r3', etiqueta: 'Tercer recargo o más', entra: (pct) => pct > 20 },
 ];
-
-export function etiquetaTipoSocio(v: string): string {
-  return ETIQUETA_TIPO_SOCIO[v as TipoSocio] ?? v;
-}
 
 export async function calcularReporteContable(opts: {
   desde: string;

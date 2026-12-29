@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { queryOne, execute, insert, uuid } from '@/lib/db';
-import { requireModulo, hashPassword } from '@/lib/auth';
+import { queryOne, transaccion, uuid } from '@/lib/db';
+import { createToken, hashPassword, requireModulo, setAuthCookie } from '@/lib/auth';
 import { reenviarVerificacion } from '@/lib/verification';
+import { getBaseUrl } from '@/lib/url';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { ROL_LABEL, normalizarRoles, rolPrincipal } from '@/lib/roles';
 import {
@@ -61,7 +62,6 @@ export async function PATCH(request: NextRequest) {
     if (!perfil) {
       return NextResponse.json({ error: 'El usuario no tiene ficha de perfil' }, { status: 404 });
     }
-    const perfilActual = perfil;
 
     // --- Roles -----------------------------------------------------------
     // Se acepta `roles` (lista) y también `rol` (un solo valor) para no romper
@@ -129,6 +129,23 @@ export async function PATCH(request: NextRequest) {
       if (ocupado) {
         return NextResponse.json({ error: 'Ese email ya está en uso por otra cuenta' }, { status: 409 });
       }
+
+      // Hasta confirmar la dirección nueva no se puede entrar. Si fuera el único
+      // administrador, un email mal escrito dejaría al club afuera del panel.
+      if (rolesActuales.includes('admin')) {
+        const otros = await queryOne<{ c: number }>(
+          `SELECT COUNT(*) AS c FROM usuarios
+            WHERE id != ? AND email_verificado = 1
+              AND (rol = 'admin' OR JSON_CONTAINS(COALESCE(roles, JSON_ARRAY()), '"admin"'))`,
+          [id]
+        );
+        if (Number(otros?.c ?? 0) === 0) {
+          return NextResponse.json(
+            { error: 'Es el único administrador: si cambia el email y no lo puede confirmar, nadie entra al panel. Creá otro administrador primero.' },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     // --- Contraseña ------------------------------------------------------
@@ -178,76 +195,80 @@ export async function PATCH(request: NextRequest) {
       cambios[campo] = body[campo] ? String(body[campo]).slice(0, 255) : null;
     }
 
-    // --- Email cambiado: hay que volver a verificar ------------------------
-    // La dirección nueva es otra casilla y nadie confirmó que le pertenezca.
-    // Por eso email_verificado vuelve a 0 y se manda un token nuevo. Sin esto,
-    // cualquiera podría poner el email de un tercero y quedarse con la
-    // cuenta ya validada.
+    // --- Escritura -------------------------------------------------------
+    // Todo junto o nada: un corte a la mitad dejaría la cuenta y la ficha
+    // diciendo cosas distintas.
     const emailCambiado = emailNuevo !== usuario.email;
+
+    await transaccion(async (conn) => {
+      if (hashNuevo) {
+        // El sello cierra las sesiones abiertas con la clave anterior.
+        await conn.execute(
+          'UPDATE usuarios SET password_hash = ?, password_changed_at = NOW() WHERE id = ?',
+          [hashNuevo, id]
+        );
+      }
+
+      if (emailCambiado) {
+        // La dirección nueva es otra casilla y nadie confirmó que le
+        // pertenezca: la cuenta vuelve a quedar sin verificar. También se anula
+        // un pedido de recuperar la clave que haya ido a la casilla anterior.
+        await conn.execute(
+          `UPDATE usuarios
+              SET email = ?, email_verificado = 0,
+                  verification_token = NULL, verification_expires_at = NULL,
+                  reset_token = NULL, reset_expires_at = NULL
+            WHERE id = ?`,
+          [emailNuevo, id]
+        );
+        // El correo del perfil es una copia del de usuarios. Si divergen, el
+        // socio recibe los avisos a una casilla que ya no controla.
+        await conn.execute('UPDATE perfiles SET correo = ? WHERE id = ?', [emailNuevo, perfil.id]);
+      }
+
+      if (huboCambioRoles) {
+        // Las cuatro columnas, siempre juntas: `rol` es el principal y `roles`
+        // la lista completa, tanto en la cuenta como en la ficha.
+        const rolesJson = JSON.stringify(rolesNuevos);
+        await conn.execute('UPDATE usuarios SET rol = ?, roles = ? WHERE id = ?', [
+          rolPrincipalNuevo, rolesJson, id,
+        ]);
+        await conn.execute('UPDATE perfiles SET rol = ?, roles = ? WHERE id = ?', [
+          rolPrincipalNuevo, rolesJson, perfil.id,
+        ]);
+      }
+
+      const campos = Object.keys(cambios);
+      if (campos.length) {
+        await conn.execute(
+          `UPDATE perfiles SET ${campos.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+          [...(Object.values(cambios) as (string | null)[]), perfil.id]
+        );
+      }
+
+      // Un socio cadete necesita su fila en `deportistas` para que el portal y
+      // las cuotas funcionen. Al pasarlo a un cargo de directiva, la fila se
+      // conserva: borrarla tiraría abajo el historial del jugador.
+      if (rolesNuevos.includes('socio_cadete') && !rolesActuales.includes('socio_cadete')) {
+        const [fichas] = await conn.execute<any[]>(
+          'SELECT id FROM deportistas WHERE perfil_id = ?',
+          [perfil.id]
+        );
+        if (fichas.length === 0) {
+          await conn.execute('INSERT INTO deportistas (id, perfil_id) VALUES (?, ?)', [uuid(), perfil.id]);
+        }
+      }
+    });
+
+    // El correo va después de guardar: si falla, la persona puede pedir otro
+    // desde el ingreso.
     let verifEnviada = false;
     let tokenDev: string | undefined;
-
     if (emailCambiado) {
-      await execute(
-        'UPDATE usuarios SET email_verificado = 0, verification_token = NULL, verification_expires_at = NULL WHERE id = ?',
-        [id]
-      );
-      // El nombre sale del perfil ya actualizado, así que el email de
-      // verificación dice el nombre nuevo y no el viejo.
-      const nombreParaElMail =
-        (typeof cambios.nombre === 'string' ? cambios.nombre : perfilActual.nombre) || 'Socio';
-      const r = await reenviarVerificacion(
-        id,
-        emailNuevo,
-        nombreParaElMail,
-        process.env.APP_URL || ''
-      );
+      const nombre = (typeof cambios.nombre === 'string' ? cambios.nombre : perfil.nombre) || 'Socio';
+      const r = await reenviarVerificacion(id, emailNuevo, nombre, getBaseUrl(request));
       verifEnviada = r.ok;
       tokenDev = r.devToken;
-    }
-
-    // --- Escritura -------------------------------------------------------
-    if (hashNuevo) {
-      await execute('UPDATE usuarios SET password_hash = ? WHERE id = ?', [hashNuevo, id]);
-    }
-    if (emailNuevo !== usuario.email) {
-      await execute('UPDATE usuarios SET email = ? WHERE id = ?', [emailNuevo, id]);
-    }
-    if (huboCambioRoles) {
-      // Las cuatro columnas, siempre juntas: `rol` es el principal y `roles`
-      // la lista completa, tanto en la cuenta como en la ficha.
-      const rolesJson = JSON.stringify(rolesNuevos);
-      await execute('UPDATE usuarios SET rol = ?, roles = ? WHERE id = ?', [
-        rolPrincipalNuevo, rolesJson, id,
-      ]);
-      await execute('UPDATE perfiles SET rol = ?, roles = ? WHERE id = ?', [
-        rolPrincipalNuevo, rolesJson, perfil.id,
-      ]);
-    }
-
-    if (Object.keys(cambios).length) {
-      const sets = Object.keys(cambios).map((k) => `${k} = ?`).join(', ');
-      await execute(`UPDATE perfiles SET ${sets} WHERE id = ?`, [...Object.values(cambios), perfil.id]);
-    }
-
-    // El correo del perfil es una copia del de usuarios. Si divergen, el
-    // socio recibe los avisos a una casilla que ya no controla.
-    if (emailNuevo !== usuario.email) {
-      await execute('UPDATE perfiles SET correo = ? WHERE id = ?', [emailNuevo, perfil.id]);
-    }
-
-    // --- Ficha de deportista ---------------------------------------------
-    // Un socio cadete necesita su fila en `deportistas` para que el portal y
-    // las cuotas funcionen. Al pasarlo a un cargo de directiva, la fila se
-    // conserva: borrarla tiraría abajo el historial del jugador.
-    if (rolesNuevos.includes('socio_cadete') && !rolesActuales.includes('socio_cadete')) {
-      const existente = await queryOne<{ id: string }>(
-        'SELECT id FROM deportistas WHERE perfil_id = ?',
-        [perfil.id]
-      );
-      if (!existente) {
-        await insert('INSERT INTO deportistas (id, perfil_id) VALUES (?, ?)', [uuid(), perfil.id]);
-      }
     }
 
     const avisos: string[] = [];
@@ -255,7 +276,7 @@ export async function PATCH(request: NextRequest) {
       avisos.push(
         verifEnviada
           ? `Se cambió el email. Le llegó un correo a ${emailNuevo} para confirmar la cuenta: hasta que lo confirme no puede entrar.`
-          : `Se cambió el email y no se pudo enviar el correo de verificación. Pedile que entre y la reenvíe desde su portal.`
+          : `Se cambió el email y no se pudo enviar el correo de verificación. Pedile que lo pida de nuevo desde la pantalla de ingreso.`
       );
     }
     if (huboCambioRoles) {
@@ -267,7 +288,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       cambios: {
         email: emailNuevo,
@@ -280,8 +301,19 @@ export async function PATCH(request: NextRequest) {
       // En desarrollo, donde no hay Resend configurado, se devuelve el token
       // para poder mostrar el link. En producción `verifEnviada` es true y
       // esto va en null.
-      linkVerificacion: tokenDev ? `${process.env.APP_URL || ''}/verificar?token=${tokenDev}` : null,
+      linkVerificacion: tokenDev ? `${getBaseUrl(request)}/verificar?token=${tokenDev}` : null,
     });
+
+    // Si cambió su propia clave se renueva SU sesión, igual que en
+    // /api/auth/password. El sello se lee de la base por el mismo motivo.
+    if (hashNuevo && id === auth.user.id) {
+      const sello = await queryOne<{ pc: Date | string | null }>(
+        'SELECT password_changed_at AS pc FROM usuarios WHERE id = ?',
+        [id]
+      );
+      setAuthCookie(response, createToken(auth.user, sello?.pc));
+    }
+    return response;
   } catch (err: any) {
     console.error('Update user error:', err);
     return NextResponse.json({ error: err.message || 'Error al actualizar el usuario' }, { status: 500 });

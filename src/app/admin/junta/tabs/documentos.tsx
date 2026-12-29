@@ -2,12 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { Panel, EmptyState, StatusPill, Hint, Toolbar } from '@/components/admin/ui';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { fecha } from '@/lib/format';
-import { useJunta, accionJunta } from '../use-junta';
+import { useJunta } from '../use-junta';
 import { FolderOpen, Download, Search } from 'lucide-react';
 
 // Documentos de los legajos: fichas, certificados, evaluaciones.
@@ -49,7 +45,7 @@ const TIPOS = [
 const ETIQUETA: Record<string, string> = Object.fromEntries(TIPOS);
 
 export function TabDocumentos() {
-  const { datos, cargando, fallo, recargar } = useJunta<{
+  const { datos, cargando, fallo } = useJunta<{
     lista: Doc[];
     puedeCargar: boolean;
     puedeDescargar: boolean;

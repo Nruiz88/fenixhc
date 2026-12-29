@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { udb } from '@/lib/userQuery';
 import { useConfigCuotas } from '@/lib/useConfigCuotas';
 import { Card, CardContent } from '@/components/ui/card';
-import { Users, DollarSign, Clock, CheckCircle, AlertCircle, Calendar, Image } from 'lucide-react';
+import { Users, DollarSign, CheckCircle, AlertCircle, Calendar, Image } from 'lucide-react';
 import Link from 'next/link';
 
 export default function SocioBenefactorDashboard() {

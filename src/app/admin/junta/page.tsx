@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCurrentUser } from '@/lib/auth-client';
 import { puede, ETIQUETA_CAPACIDAD, type Capacidad } from '@/lib/capacidades';
 import { rolesDeUsuario } from '@/lib/roles';
-import { PageHeader, Panel, Hint } from '@/components/admin/ui';
+import { PageHeader, Hint } from '@/components/admin/ui';
 import { cn } from '@/lib/utils';
 import { TabComunicaciones } from './tabs/comunicaciones';
 import { TabPartes } from './tabs/partes';

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne, execute, uuid } from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 import { requireModulo } from '@/lib/auth';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { ejecutarBaja, ErrorBaja } from '@/lib/baja';

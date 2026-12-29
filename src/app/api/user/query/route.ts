@@ -3,6 +3,8 @@ import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { query, execute, insert, uuid } from '@/lib/db';
 import { requireAuth, type AuthUser } from '@/lib/auth';
 import { tablasDe } from '@/lib/constants';
+import { columnasSql, condicionesSql, ordenSql, whereSql } from '@/lib/consulta-sql';
+import { crearReserva } from '@/lib/reservas-db';
 import { getView, buildViewSql } from '@/lib/views';
 import { puedeEscribir, rolesDeUsuario, tieneRol } from '@/lib/roles';
 import { notificacionVisible, paramsNotificacionVisible } from '@/lib/notificaciones';
@@ -31,7 +33,6 @@ const TABLE_COLUMNS: Record<string, string[]> = {
   sponsors: ['id', 'nombre', 'logo_url', 'sitio_web', 'tier', 'descripcion', 'activo', 'orden', 'created_at', 'updated_at'],
 };
 
-const IDENT_RE = /^[A-Za-z0-9_]+$/;
 
 // ---------------------------------------------------------------------------
 // Autorización por fila (reemplaza la RLS de Supabase)
@@ -112,7 +113,6 @@ const UPDATABLE_POR_SOCIO: Record<string, string[]> = {
 // Columnas que se rellenan automáticamente en los inserts
 function forcedInsertValues(table: string, user: AuthUser): Record<string, any> {
   switch (table) {
-    case 'reservas': return { usuario_id: user.id };
     case 'fotos_galeria': return { subido_por: user.id };
     default: return {};
   }
@@ -120,48 +120,7 @@ function forcedInsertValues(table: string, user: AuthUser): Record<string, any> 
 
 // ---------------------------------------------------------------------------
 
-function buildConditions(table: string, filters?: Record<string, any>): { conds: string[]; params: any[] } {
-  const allowedCols = new Set(TABLE_COLUMNS[table] || []);
-  const conds: string[] = [];
-  const params: any[] = [];
-  if (!filters) return { conds, params };
 
-  for (const [key, value] of Object.entries(filters)) {
-    if (value === null || value === undefined) continue;
-    if (!allowedCols.has(key) || !IDENT_RE.test(key)) continue;
-    if (Array.isArray(value)) {
-      if (value.length === 0) { conds.push('1 = 0'); continue; }
-      conds.push(`${key} IN (${value.map(() => '?').join(',')})`);
-      params.push(...value);
-      continue;
-    }
-    if (typeof value === 'object' && 'op' in value) {
-      const { op, val } = value;
-      switch (op) {
-        case 'in': conds.push(`${key} IN (${(val || []).map(() => '?').join(',')})`); params.push(...(val || [])); break;
-        case 'like': conds.push(`${key} LIKE ?`); params.push(`%${val}%`); break;
-        case 'gt': conds.push(`${key} > ?`); params.push(val); break;
-        case 'gte': conds.push(`${key} >= ?`); params.push(val); break;
-        case 'lt': conds.push(`${key} < ?`); params.push(val); break;
-        case 'lte': conds.push(`${key} <= ?`); params.push(val); break;
-        case 'neq': conds.push(`${key} != ?`); params.push(val); break;
-        default: conds.push(`${key} = ?`); params.push(val);
-      }
-    } else {
-      conds.push(`${key} = ?`);
-      params.push(value);
-    }
-  }
-  return { conds, params };
-}
-
-function buildOrderBy(table: string, order?: { column: string; ascending?: boolean }): string {
-  if (!order) return '';
-  const allowedCols = new Set(TABLE_COLUMNS[table] || []);
-  if (!allowedCols.has(order.column) || !IDENT_RE.test(order.column)) return '';
-  const dir = order.ascending ? 'ASC' : 'DESC';
-  return ` ORDER BY ${order.column} ${dir}`;
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -214,7 +173,7 @@ export async function POST(request: NextRequest) {
     const needsOwner = owner !== null && !SHARED_READ.has(table);
 
     // Condiciones de fila: filtros del cliente + condición de propiedad
-    const { conds, params: filterParams } = buildConditions(table, filters);
+    const { conds, params: filterParams } = condicionesSql(allowedCols, filters);
     if (owner && (needsOwner || operation !== 'select')) {
       conds.push(owner.cond);
       filterParams.push(...owner.params);
@@ -227,14 +186,12 @@ export async function POST(request: NextRequest) {
     // público y este, para que no diverjan.
     aplicarFiltrosPublicos(table, conds, filterParams);
 
-    const clause = conds.length ? ` WHERE ${conds.join(' AND ')}` : '';
+    const clause = whereSql(conds);
 
     switch (operation) {
       case 'select': {
-        // Nunca el `*` de SQL: ver /api/admin/query.
-        const pedidas = String(columns ?? '').split(',').map((c) => c.trim()).filter((c) => allowedCols.includes(c));
-        const selectCols = (pedidas.length ? pedidas : allowedCols).join(', ');
-        const orderBy = buildOrderBy(table, order);
+        const selectCols = columnasSql(allowedCols, columns);
+        const orderBy = ordenSql(allowedCols, order);
         const limitClause = ` LIMIT ${Math.min(Number(limit) || MAX_LIMIT, MAX_LIMIT)}`;
         const rows = await query(`SELECT ${selectCols} FROM ${table}${clause}${orderBy}${limitClause}`, filterParams);
         if (single) return NextResponse.json({ data: rows.length > 0 ? rows[0] : null });
@@ -243,6 +200,13 @@ export async function POST(request: NextRequest) {
 
       case 'insert': {
         if (!data || typeof data !== 'object') return NextResponse.json({ error: 'Datos requeridos' }, { status: 400 });
+        // Las reservas validan el horario contra las que ya hay.
+        if (table === 'reservas') {
+          const r = await crearReserva(user.id, data);
+          return r.ok
+            ? NextResponse.json({ data: r.reserva })
+            : NextResponse.json({ error: r.error }, { status: r.status });
+        }
         const forced = forcedInsertValues(table, user);
         const filteredData: any = {};
         for (const [k, v] of Object.entries(data)) { if (allowedCols.includes(k)) filteredData[k] = v; }
@@ -261,6 +225,12 @@ export async function POST(request: NextRequest) {
         for (const [k, v] of Object.entries(data)) { if (cols.includes(k)) filteredData[k] = v; }
         const keys = Object.keys(filteredData);
         if (keys.length === 0) return NextResponse.json({ error: 'No podés modificar esas columnas' }, { status: 403 });
+
+        // Un socio solo cancela. Reactivar un turno cancelado lo pondría encima
+        // del que otro pudo haber tomado en ese horario.
+        if (table === 'reservas' && 'estado' in filteredData && filteredData.estado !== 'cancelada') {
+          return NextResponse.json({ error: 'Una reserva solo se puede cancelar' }, { status: 403 });
+        }
 
         // --- La puerta del consentimiento ---------------------------------
         // Guardar la foto del DNI no es guardar un archivo más: es el dato

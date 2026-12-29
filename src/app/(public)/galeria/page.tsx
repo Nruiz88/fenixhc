@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { ImageIcon, X, ChevronLeft, ChevronRight, Video, Calendar, User, Filter } from 'lucide-react';
+import { ImageIcon, X, ChevronLeft, ChevronRight, Video, Calendar, Filter } from 'lucide-react';
 
 interface Foto {
   id: string;

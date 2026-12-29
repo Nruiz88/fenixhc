@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { udb } from '@/lib/userQuery';
 import { Card, CardContent } from '@/components/ui/card';
-import { Image, Calendar, Bell, User, Zap } from 'lucide-react';
+import { Image, Calendar, Bell } from 'lucide-react';
 import Link from 'next/link';
 
 export default function SocioCadeteDashboard() {

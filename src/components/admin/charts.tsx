@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { money, percent, fecha, mesNombre, periodo as fmtPeriodo } from '@/lib/format';
+import { money, percent, periodo as fmtPeriodo } from '@/lib/format';
 
 // ============================================================
 // Gráficos contables.
@@ -182,5 +182,3 @@ export function BarrasAntiguedad({
     </div>
   );
 }
-
-export { fecha, mesNombre };

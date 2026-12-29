@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
-import { registrarOpinionMenor, opinionVigente } from '@/lib/consentimientos-db';
-import { opinionVeda, edadCumplida, type Finalidad, type Opinion } from '@/lib/consentimientos';
+import { registrarOpinionMenor } from '@/lib/consentimientos-db';
+import { edadCumplida, type Finalidad, type Opinion } from '@/lib/consentimientos';
 
 // El menor expresa su propia opinión, desde su portal.
 //

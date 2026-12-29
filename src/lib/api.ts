@@ -1,4 +1,5 @@
-// Unified API client for admin and user queries
+// Cliente de los endpoints de consulta. Lo usan adminQuery.ts (panel) y
+// userQuery.ts (portales).
 
 import { alLogin, ERROR_SESION_VENCIDA } from './sesion';
 
@@ -64,7 +65,7 @@ async function apiMutate<T = any>(
   }
 }
 
-function createDb(endpoint: string) {
+export function createDb(endpoint: string) {
   return {
     select: <T = any>(table: string, columns?: string, filters?: Record<string, any>, options?: Partial<QueryOptions>) =>
       apiQuery<T>(endpoint, { table, columns, filters, ...options }),
@@ -84,6 +85,3 @@ function createDb(endpoint: string) {
       apiQuery<T>(endpoint, { table: '', view, ...options } as any),
   };
 }
-
-/** User API client (requires authentication) */
-export const userDb = createDb('/api/user/query');

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getCurrentUser } from '@/lib/auth-client';
-import { userDb } from '@/lib/api';
+import { udb } from '@/lib/userQuery';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,7 +28,7 @@ export function ConfiguracionCuenta() {
     (async () => {
       const user = await getCurrentUser();
       if (!user) { setCargando(false); return; }
-      const { data } = await userDb.select('perfiles', '*', { id: user.id }, { single: true });
+      const { data } = await udb.select('perfiles', '*', { id: user.id }, { single: true });
       if (data) {
         setPerfil(data);
         setFormPerfil({
@@ -55,7 +55,7 @@ export function ConfiguracionCuenta() {
     if (!user) return;
 
     setGuardandoPerfil(true);
-    const { error } = await userDb.update('perfiles', formPerfil, { id: user.id });
+    const { error } = await udb.update('perfiles', formPerfil, { id: user.id });
     setGuardandoPerfil(false);
 
     if (error) { toast.error('No se pudo guardar', { description: error }); return; }

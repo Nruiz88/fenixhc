@@ -24,15 +24,6 @@ import { FECHA_RE, parsearFecha, parsearMonto } from '@/lib/junta-validacion';
 
 // ---------------------------------------------------------------------------
 
-const CAPACIDADES_VALIDAS: Capacidad[] = [
-  'ver_comunicacion_interna', 'publicar_comunicacion_interna',
-  'ver_parte_administrativo', 'ver_parte_financiero', 'publicar_parte',
-  'ver_documentos_legajo', 'descargar_documentos_legajo', 'cargar_documentos_legajo',
-  'comunicar_padres', 'ver_vencimientos', 'adherentes_seguro', 'gestionar_seguro',
-  'cargar_facturas', 'emitir_recibos', 'ver_inventario', 'gestionar_inventario',
-  'gestionar_prestamos',
-];
-
 export async function GET(request: NextRequest, ctx: { params: Promise<{ area: string }> }) {
   try {
     const auth = await requireAuth();

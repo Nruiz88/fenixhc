@@ -155,13 +155,6 @@ export async function buscarPagoPorExternalReference(
   );
 }
 
-export async function buscarPagoPorId(id: string): Promise<PagoLocal | null> {
-  return queryOne<PagoLocal>(
-    `SELECT * FROM pagos_mercadopago WHERE id = ? LIMIT 1`,
-    [id]
-  );
-}
-
 /** Últimos cobros, para la pantalla de administración. */
 export async function listarPagosMercadoPago(limite = 20) {
   const n = Math.max(1, Math.min(Number(limite) || 20, 100));

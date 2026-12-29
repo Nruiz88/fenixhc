@@ -50,8 +50,6 @@ const FORM_VACIO = {
   estado: 'programado', goles_nuestros: '', goles_rival: '', notas: '',
 };
 
-const SIN_SEL = '__sin_seleccion__';
-
 export default function AdminPartidos() {
   const [partidos, setPartidos] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);

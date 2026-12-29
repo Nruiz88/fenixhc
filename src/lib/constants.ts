@@ -1,4 +1,4 @@
-import { ROLES, ROLES_DIRECTIVA, type Rol } from './roles';
+import type { Rol } from './roles';
 
 // Tablas a las que se llega por /api/user/query, el endpoint de los portales.
 // Ahí TODOS ven solo lo suyo, también la directiva: la autorización por fila
@@ -79,8 +79,6 @@ export function tablasDe(roles: readonly Rol[]): string[] {
 // MESES nunca se importo: cada modulo que necesita meses tiene su lista
 // local, con el formato que necesita (mayusculas o minusculas).
 
-export { ROLES, ROLES_DIRECTIVA };
-export type { Rol };
 
 
 /**

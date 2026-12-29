@@ -237,21 +237,6 @@ export async function crearDocumentoLegajo(datos: {
   return id;
 }
 
-export async function obtenerDocumentoLegajo(id: string): Promise<DocumentoLegajo | null> {
-  const filas = await query<DocumentoLegajo>(
-    `SELECT d.id, d.perfil_id, d.nombre, d.tipo, d.url, d.visibilidad, d.notas,
-            d.fecha, d.subido_por,
-            TRIM(CONCAT(u.nombre, ' ', u.apellido)) AS subido_por_nombre,
-            j.nombre AS jugador_nombre, j.apellido AS jugador_apellido, j.dni AS jugador_dni
-       FROM documentos_legajo d
-       LEFT JOIN perfiles u ON u.id = d.subido_por
-       LEFT JOIN perfiles j ON j.id = d.perfil_id
-      WHERE d.id = ?`,
-    [id]
-  );
-  return filas[0] ?? null;
-}
-
 // ---------------------------------------------------------------------------
 // Recibos
 // ---------------------------------------------------------------------------

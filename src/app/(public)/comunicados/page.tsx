@@ -1,8 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Megaphone, Clock, ArrowRight, Calendar, ChevronRight, Filter } from 'lucide-react';
-import Link from 'next/link';
+import { Megaphone, Clock, ChevronRight, Filter } from 'lucide-react';
 
 const TIPOS: Record<string, { label: string; color: string; bg: string }> = {
   general: { label: 'General', color: 'text-[#DC2626]', bg: 'bg-[#DC2626]' },

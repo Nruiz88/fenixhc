@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { query, insert, uuid } from '@/lib/db';
+import { columnasSql, condicionesSql, ordenSql, whereSql } from '@/lib/consulta-sql';
 import { aplicarFiltrosPublicos, PUBLIC_SELECT_TABLES } from '@/lib/publico';
 
 // Endpoint publico (sin autenticacion) para paginas: home, galeria,
@@ -21,41 +22,7 @@ const PUBLIC_COLUMNS: Record<string, string[]> = {
   canchas: ['id', 'nombre', 'descripcion', 'capacidad', 'activa'],
 };
 
-const IDENT_RE = /^[A-Za-z0-9_]+$/;
 
-function buildConditions(table: string, filters?: Record<string, any>): { conds: string[]; params: any[] } {
-  const allowed = new Set(PUBLIC_COLUMNS[table] || []);
-  const conditions: string[] = [];
-  const params: any[] = [];
-  for (const [key, value] of Object.entries(filters || {})) {
-    if (value === null || value === undefined) continue;
-    if (!allowed.has(key) || !IDENT_RE.test(key)) continue;
-    if (Array.isArray(value)) {
-      if (value.length === 0) { conditions.push('1 = 0'); continue; }
-      conditions.push(`${key} IN (${value.map(() => '?').join(',')})`);
-      params.push(...value);
-      continue;
-    }
-    if (typeof value === 'object' && 'op' in value) {
-      const { op, val } = value;
-      switch (op) {
-        case 'like': conditions.push(`${key} LIKE ?`); params.push(`%${val}%`); break;
-        case 'gt': conditions.push(`${key} > ?`); params.push(val); break;
-        case 'gte': conditions.push(`${key} >= ?`); params.push(val); break;
-        case 'lt': conditions.push(`${key} < ?`); params.push(val); break;
-        case 'lte': conditions.push(`${key} <= ?`); params.push(val); break;
-        case 'neq': conditions.push(`${key} != ?`); params.push(val); break;
-        default: conditions.push(`${key} = ?`); params.push(val);
-      }
-    } else {
-      conditions.push(`${key} = ?`); params.push(value);
-    }
-  }
-  // Se devuelven las condiciones por separado y no el WHERE ya armado, para
-  // que el filtro de publicación se pueda agregar con AND sin hacer split del
-  // string: un valor de filtro que contenga " AND " rompería ese split.
-  return { conds: conditions, params };
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -104,25 +71,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Tabla no válida' }, { status: 403 });
     }
 
-    const allowedSet = new Set(PUBLIC_COLUMNS[table] || []);
-    const requestedCols = columns
-      ? columns.split(',').map((c: string) => c.trim()).filter((c: string) => c && allowedSet.has(c))
-      : [];
-    // Sin columnas pedidas van las de la lista, no el `*` de SQL.
-    const selectCols = (requestedCols.length > 0 ? requestedCols : [...allowedSet]).join(', ');
-
-    const { conds, params } = buildConditions(table, filters);
-    const orderBy = order?.column && allowedSet.has(order.column)
-      ? ` ORDER BY ${order.column}${order.ascending ? ' ASC' : ' DESC'}`
-      : '';
+    const allowedCols = PUBLIC_COLUMNS[table] || [];
+    const selectCols = columnasSql(allowedCols, columns);
+    const { conds, params } = condicionesSql(allowedCols, filters);
+    const orderBy = ordenSql(allowedCols, order);
     const limitClause = ` LIMIT ${Math.min(Number(limit) || MAX_LIMIT, MAX_LIMIT)}`;
 
     // El filtro de publicación lo impone el servidor, con AND sobre lo que
     // haya pedido el cliente. Ver lib/publico.ts para el porqué.
     aplicarFiltrosPublicos(table, conds, params);
-    const whereFinal = conds.length ? ` WHERE ${conds.join(' AND ')}` : '';
 
-    const rows = await query(`SELECT ${selectCols} FROM ${table}${whereFinal}${orderBy}${limitClause}`, params);
+    const rows = await query(`SELECT ${selectCols} FROM ${table}${whereSql(conds)}${orderBy}${limitClause}`, params);
     if (single) return NextResponse.json({ data: rows.length > 0 ? rows[0] : null });
     return NextResponse.json({ data: rows });
   } catch (err: any) {
