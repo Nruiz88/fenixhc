@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { userDb } from '@/lib/api';
-import { Bell, Check, AlertTriangle, DollarSign, Megaphone, Info } from 'lucide-react';
+import { udb } from '@/lib/userQuery';
+import { Bell, AlertTriangle, DollarSign, Info } from 'lucide-react';
 
 const TIPO_ICONS: Record<string, typeof Bell> = {
   pago: DollarSign,
@@ -33,7 +33,7 @@ export function NotificationsBell({ userId }: NotificationsBellProps) {
 
   async function loadNotifications() {
     try {
-      const { data } = await userDb.view('usuario_notificaciones', { limit: 10 });
+      const { data } = await udb.view('usuario_notificaciones', { limit: 10 });
       if (data) setNotifications(data);
     } catch {}
     setLoading(false);

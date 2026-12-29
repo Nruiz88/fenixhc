@@ -93,7 +93,7 @@ export default function AdminConfiguracionCuotas() {
       JSON.stringify(vencimientos) !== JSON.stringify(original.vencimientos));
 
   /** Ejemplo en vivo: cuánto se le cobraría hoy a una cuota vencida en cada hito. */
-  function ejemploTotal(dia: number, porcentaje: number): number {
+  function ejemploTotal(porcentaje: number): number {
     if (!ejemploValido) return 0;
     return Math.round(montoEjemplo * (1 + porcentaje / 100) * 100) / 100;
   }
@@ -345,7 +345,7 @@ export default function AdminConfiguracionCuotas() {
                             <span>
                               Cuota de benefactor, {money(montoEjemplo)} → a partir del día {v.dia} del mes
                               siguiente se cobrarán{' '}
-                              <strong className="text-main">{money(ejemploTotal(v.dia, v.porcentaje))}</strong>{' '}
+                              <strong className="text-main">{money(ejemploTotal(v.porcentaje))}</strong>{' '}
                               ({percent(v.porcentaje / 100, 0)} de recargo)
                             </span>
                           </p>

@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { rateLimit, clientIp } from '@/lib/rateLimit';
+import { rateLimit } from '@/lib/rateLimit';
 import { escribir } from '@/lib/almacen';
 import { rolesDeUsuario, tieneRol } from '@/lib/roles';
-import path from 'path';
 
 export const runtime = 'nodejs';
 

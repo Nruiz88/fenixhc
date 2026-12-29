@@ -186,7 +186,8 @@ describe('la sesion caida se ve como sesion caida', () => {
     // Con el sello, un 401 pasa en el uso normal: alguien cambia la clave desde
     // el celu y sigue con el navegador abierto. Devolver data null sin mas
     // traduce "tu sesion vencio" por "la pagina esta rota".
-    for (const archivo of ['api.ts', 'userQuery.ts']) {
+    // El panel y los portales comparten el cliente de api.ts.
+    for (const archivo of ['api.ts']) {
       const codigo = readFileSync(join(__dirname, `../src/lib/${archivo}`), 'utf8');
       const untreated = [...codigo.matchAll(/res\.status === 401\)\s*return/g)];
 
@@ -205,5 +206,28 @@ describe('la sesion caida se ve como sesion caida', () => {
   it('el login devuelve a la persona a donde estaba', () => {
     expect(SESION).toMatch(/pathname \+ window\.location\.search/);
     expect(SESION).toMatch(/redirect=/);
+  });
+});
+
+describe('edicion de usuarios desde el panel', () => {
+  const EDITAR = readFileSync(join(__dirname, '../src/app/api/admin/update-user/route.ts'), 'utf8');
+  const DIALOGO = readFileSync(join(__dirname, '../src/components/admin/editarUsuario.tsx'), 'utf8');
+
+  it('cambiarle la clave a alguien cierra sus sesiones', () => {
+    expect(EDITAR).toMatch(/password_hash = \?, password_changed_at = NOW\(\)/);
+  });
+
+  it('la pantalla manda el email con el nombre que lee el servidor, y solo si cambio', () => {
+    expect(DIALOGO).toMatch(/emailCambiado \? \{ email: form\.correo\.trim\(\) \} : \{\}/);
+    expect(EDITAR).toMatch(/body\.email !== undefined/);
+  });
+});
+
+describe('renovar la sesion', () => {
+  it('se puede emitir un token a partir del usuario de otro token', () => {
+    const viejo = auth.verifyToken(auth.createToken(USUARIO, new Date('2026-01-15T10:00:00Z')))!;
+    const nuevo = auth.verifyToken(auth.createToken(viejo, new Date('2026-02-20T10:00:00Z')));
+    expect(nuevo?.id).toBe(USUARIO.id);
+    expect(nuevo?.pc).toBe(Date.parse('2026-02-20T10:00:00Z') / 1000);
   });
 });

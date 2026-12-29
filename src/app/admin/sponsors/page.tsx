@@ -11,15 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Star, Plus, Pencil, Trash2, EyeOff, Eye, ExternalLink, Trophy, Handshake } from 'lucide-react';
+import { Plus, Pencil, Trash2, EyeOff, Eye, ExternalLink, Trophy, Handshake } from 'lucide-react';
 
 const TIERS = [
   { value: 'gold', label: 'Gold (principal)', tone: 'warn' as StatusTone },
   { value: 'silver', label: 'Silver (secundario)', tone: 'neutral' as StatusTone },
   { value: 'bronze', label: 'Bronze (terciario)', tone: 'brand' as StatusTone },
 ];
-
-const TIER_POR_NOMBRE = new Map(TIERS.map((t) => [t.value, t]));
 
 const FORM_VACIO = {
   nombre: '',

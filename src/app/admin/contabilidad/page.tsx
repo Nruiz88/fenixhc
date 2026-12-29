@@ -4,8 +4,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireModulo } from '@/lib/auth';
 import { calcularReporteContable, fechaValida } from '@/lib/contabilidad';
-import { leerConfigCuotasSegura } from '@/lib/cuotas-db';
-import { calcularRecargo } from '@/lib/cuotas';
 import { money, percent, fecha, periodo as fmtPeriodo, mesNombre } from '@/lib/format';
 import { todayISO, monthStartISO, monthEndISO } from '@/lib/dates';
 import { PageHeader, StatCard, Panel, EmptyState, StatusPill, Toolbar, Hint } from '@/components/admin/ui';

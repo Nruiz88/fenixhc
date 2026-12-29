@@ -81,8 +81,12 @@ export function createToken(user: AuthUser, passwordChangedAt?: Date | string | 
   const pc = aSegundos(passwordChangedAt);
   const roles = normalizarRoles(user.roles, user.rol);
   const principal = rolPrincipal(roles);
+  // Campo por campo: al renovar la sesión `user` sale de un token anterior y trae
+  // su `exp`. Con él adentro, `jwt.sign` tira error y la persona ve fallar un
+  // cambio de clave que sí se guardó.
+  const { id, nombre, apellido, email } = user;
   return jwt.sign(
-    { ...user, rol: principal, roles, pc },
+    { id, nombre, apellido, email, rol: principal, roles, pc },
     SECRET,
     { expiresIn: EXPIRES_IN }
   );

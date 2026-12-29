@@ -9,13 +9,7 @@
 import { query, execute, transaccion, uuid, type Ejecutable } from './db';
 import { fechaDesdeDb } from './junta-validacion';
 import {
-  VERSION_AVISO,
-  FINALIDADES,
-  edadCumplida,
-  EDAD_MAYORIA,
-  type Finalidad,
-  type Opinion,
-  type Vinculo,
+  VERSION_AVISO, FINALIDADES, EDAD_MAYORIA, type Finalidad, type Opinion, type Vinculo,
 } from './consentimientos';
 
 export interface FilaConsentimiento {
@@ -448,6 +442,3 @@ export async function alertasConsentimientos(): Promise<AlertaConsentimiento[]> 
 
   return alertas;
 }
-
-/** Edad actual a partir de la fecha guardada. Reexportado para los endpoints. */
-export { edadCumplida };

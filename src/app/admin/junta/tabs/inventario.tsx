@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Panel, EmptyState, StatusPill, Hint, Toolbar, StatCard } from '@/components/admin/ui';
+import { Panel, EmptyState, StatusPill, Hint, StatCard } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

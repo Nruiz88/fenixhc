@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Panel, Hint } from '@/components/admin/ui';
 import { ShieldQuestion, Loader2 } from 'lucide-react';
 

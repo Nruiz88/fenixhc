@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { leerJson, RESP_BAD_JSON } from '@/lib/request';
 import { query, execute, insert, uuid } from '@/lib/db';
 import { requireDirectiva } from '@/lib/auth';
+import { columnasSql, condicionesSql, esColumna, ordenSql, whereSql } from '@/lib/consulta-sql';
 import { puedeEscribirTabla, puedeLeerTabla } from '@/lib/permisos-datos';
 import { rolesDeUsuario, soloLectura } from '@/lib/roles';
 import { getView, buildViewSql } from '@/lib/views';
@@ -45,48 +46,8 @@ const TABLE_COLUMNS: Record<string, string[]> = {
   sponsors: ['id', 'nombre', 'logo_url', 'sitio_web', 'tier', 'descripcion', 'activo', 'orden', 'created_at', 'updated_at'],
 };
 
-const IDENT_RE = /^[A-Za-z0-9_]+$/;
 
-function buildWhere(table: string, filters?: Record<string, any>): { clause: string; params: any[] } {
-  if (!filters) return { clause: '', params: [] };
-  const allowedCols = new Set(TABLE_COLUMNS[table] || []);
-  const conditions: string[] = [];
-  const params: any[] = [];
-  for (const [key, value] of Object.entries(filters)) {
-    if (value === null || value === undefined) continue;
-    if (!allowedCols.has(key) || !IDENT_RE.test(key)) continue;
-    if (Array.isArray(value)) {
-      if (value.length === 0) { conditions.push('1 = 0'); continue; }
-      conditions.push(`${key} IN (${value.map(() => '?').join(',')})`);
-      params.push(...value);
-      continue;
-    }
-    if (typeof value === 'object' && 'op' in value) {
-      const { op, val } = value;
-      switch (op) {
-        case 'in': conditions.push(`${key} IN (${val.map(() => '?').join(',')})`); params.push(...val); break;
-        case 'like': conditions.push(`${key} LIKE ?`); params.push(`%${val}%`); break;
-        case 'gt': conditions.push(`${key} > ?`); params.push(val); break;
-        case 'gte': conditions.push(`${key} >= ?`); params.push(val); break;
-        case 'lt': conditions.push(`${key} < ?`); params.push(val); break;
-        case 'lte': conditions.push(`${key} <= ?`); params.push(val); break;
-        case 'neq': conditions.push(`${key} != ?`); params.push(val); break;
-        default: conditions.push(`${key} = ?`); params.push(val);
-      }
-    } else {
-      conditions.push(`${key} = ?`); params.push(value);
-    }
-  }
-  return { clause: conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '', params };
-}
 
-function buildOrderBy(table: string, order?: { column: string; ascending?: boolean }): string {
-  if (!order) return '';
-  const allowedCols = new Set(TABLE_COLUMNS[table] || []);
-  if (!allowedCols.has(order.column) || !IDENT_RE.test(order.column)) return '';
-  const dir = order.ascending ? 'ASC' : 'DESC';
-  return ` ORDER BY ${order.column} ${dir}`;
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -139,15 +100,13 @@ export async function POST(request: NextRequest) {
 
     // Whitelist columns
     const allowedCols = TABLE_COLUMNS[table] || [];
-    // '*' son las columnas de la lista, nunca el `*` de SQL: ese traía también
-    // el hash de la contraseña y los tokens de `usuarios`.
-    const pedidas = String(columns ?? '').split(',').map((c) => c.trim()).filter((c) => allowedCols.includes(c));
-    const selectCols = (pedidas.length ? pedidas : allowedCols).join(', ');
+    const selectCols = columnasSql(allowedCols, columns);
+    const { conds, params } = condicionesSql(allowedCols, filters);
+    const clause = whereSql(conds);
 
     switch (operation) {
       case 'select': {
-        const { clause, params } = buildWhere(table, filters);
-        const orderBy = buildOrderBy(table, order);
+        const orderBy = ordenSql(allowedCols, order);
         const limitClause = limit ? ` LIMIT ${Math.min(Number(limit), MAX_LIMIT)}` : ' LIMIT ' + MAX_LIMIT;
         const rows = await query(`SELECT ${selectCols} FROM ${table}${clause}${orderBy}${limitClause}`, params);
 
@@ -176,7 +135,6 @@ export async function POST(request: NextRequest) {
         if (!data || typeof data !== 'object') {
           return NextResponse.json({ error: 'Datos requeridos' }, { status: 400 });
         }
-        const { clause, params: filterParams } = buildWhere(table, filters);
         if (!clause) return NextResponse.json({ error: 'Filtros requeridos para update' }, { status: 400 });
         const filteredData = filterColumns(data, allowedCols, true);
         const keys = Object.keys(filteredData);
@@ -184,12 +142,11 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: 'No hay columnas válidas para actualizar' }, { status: 400 });
         }
         const sets = keys.map(k => `${k} = ?`).join(', ');
-        const result = await execute(`UPDATE ${table} SET ${sets}${clause}`, [...Object.values(filteredData), ...filterParams]);
+        const result = await execute(`UPDATE ${table} SET ${sets}${clause}`, [...Object.values(filteredData), ...params]);
         return NextResponse.json({ data: { affected: result.affectedRows } });
       }
 
       case 'delete': {
-        const { clause, params } = buildWhere(table, filters);
         if (!clause) return NextResponse.json({ error: 'Filtros requeridos para delete' }, { status: 400 });
         const result = await execute(`DELETE FROM ${table}${clause}`, params);
         return NextResponse.json({ data: { affected: result.affectedRows } });
@@ -236,7 +193,7 @@ function filterColumns(data: any, allowed: string[], escritura = false): any {
   const filtered: any = {};
   if (allowed.length === 0) return filtered;
   for (const [k, v] of Object.entries(data)) {
-    if (!allowed.includes(k) || !IDENT_RE.test(k)) continue;
+    if (!esColumna(k, allowed)) continue;
     if (escritura && COLUMNAS_ESCRITURA_RESERVADA.has(k)) continue;
     filtered[k] = v;
   }

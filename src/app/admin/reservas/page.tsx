@@ -9,7 +9,6 @@ import { PageHeader, Panel, EmptyState, Toolbar, StatusPill, tonoReserva } from 
 import { Confirmar } from '@/components/admin/confirmar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { CalendarDays, MapPin, Clock, XCircle, X } from 'lucide-react';
 
 const hora = (v: string) => String(v ?? '').slice(0, 5);

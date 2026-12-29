@@ -19,7 +19,7 @@ import { agruparParaAvisar, type CuotaParaAvisar, type Responsable, type SeguroP
 // `comunicar_padres`", no "sos el dueño de esa cuenta": es una tarea de
 // directiva, no un dato de un socio.
 
-function sinPermiso(rol: string, capacidad: string) {
+function sinPermiso(capacidad: string) {
   return NextResponse.json(
     { error: 'Tu cargo no puede enviar avisos a las familias', capacidad },
     { status: 403 }
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    if (!puede(rolesDeUsuario(user), 'comunicar_padres')) return sinPermiso(user.rol, 'comunicar_padres');
+    if (!puede(rolesDeUsuario(user), 'comunicar_padres')) return sinPermiso('comunicar_padres');
 
     const pendiente = request.nextUrl.searchParams.get('pendiente');
 
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    if (!puede(rolesDeUsuario(user), 'comunicar_padres')) return sinPermiso(user.rol, 'comunicar_padres');
+    if (!puede(rolesDeUsuario(user), 'comunicar_padres')) return sinPermiso('comunicar_padres');
 
     const leido = await leerJson<{
       usuarioId?: string;

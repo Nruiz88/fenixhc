@@ -154,10 +154,12 @@ export function DialogoEditarUsuario({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: usuario.id,
+          id: usuario.usuario_id ?? usuario.id,
           nombre: form.nombre.trim(),
           apellido: form.apellido.trim(),
-          correo: form.correo.trim(),
+          // Solo si se cambió: la ficha puede tener una copia vieja del email, y
+          // mandarla sin querer dejaría la cuenta sin verificar.
+          ...(emailCambiado ? { email: form.correo.trim() } : {}),
           dni: form.dni.trim(),
           cuil: form.cuil.trim(),
           telefono: form.telefono.trim(),

@@ -47,9 +47,6 @@ export const apellidoSchema = z
  */
 export const rolSchema = z.enum(ROLES, { message: 'Rol inválido' });
 
-/** Alta desde el panel: cualquier rol, incluido un cargo de directiva. */
-export const rolAdminSchema = rolSchema;
-
 /**
  * Roles de una cuenta desde el panel: uno o varios, sin repetir.
  *

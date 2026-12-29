@@ -248,12 +248,6 @@ export type Vinculo = 'padre' | 'madre' | 'tutor';
 
 export const VINCULOS: Vinculo[] = ['padre', 'madre', 'tutor'];
 
-export const ETIQUETA_VINCULO: Record<Vinculo, string> = {
-  padre: 'Padre',
-  madre: 'Madre',
-  tutor: 'Tutor legal',
-};
-
 /**
  * `'otro_representante'` existe para el caso real de la abuela, la tía o el
  *representante legal. No se le da el mismo tratamiento que a un padre: hay que
@@ -269,12 +263,6 @@ export function esRepresentanteLegitimado(vinculo: string | null | undefined): b
 // ------------------------------------------------------------
 
 export type Opinion = 'a_favor' | 'en_contra' | 'no_consultado';
-
-export const ETIQUETA_OPINION: Record<Opinion, string> = {
-  a_favor: 'Está de acuerdo',
-  en_contra: 'No está de acuerdo',
-  no_consultado: 'No se le preguntó',
-};
 
 /**
  * La opinión del menor en contra VEDA la finalidad.

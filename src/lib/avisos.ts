@@ -1,4 +1,4 @@
-import { calcularRecargo, type ResultadoRecargo } from './cuotas';
+import { type ResultadoRecargo } from './cuotas';
 
 // Quién le toca pagar y a quién hay que avisarle.
 //
