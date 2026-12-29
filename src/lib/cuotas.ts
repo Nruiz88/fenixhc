@@ -202,7 +202,11 @@ export function calcularRecargo(
    */
   const fechas: { vencimiento: Vencimiento; fecha: Date }[] = override
     ? (() => {
-        const base = typeof override === 'string' ? new Date(`${override}T00:00:00`) : override;
+        // La API manda la columna DATE como ISO completo
+        // ('2026-05-15T00:00:00.000Z'): solo interesa el día.
+        const base = typeof override === 'string'
+          ? new Date(`${override.slice(0, 10)}T00:00:00`)
+          : override;
         const diaBase = activos[0]?.dia ?? 10;
         return activos.map((v) => {
           const f = new Date(base.getTime());

@@ -62,7 +62,7 @@ const METODOS = [
 ];
 
 export default function AdminPagos() {
-  const { calcular, listo: configLista, config } = useConfigCuotas();
+  const { calcular, listo: configLista, config, error: errorConfig } = useConfigCuotas();
   const puedeEditar = usePuedeEscribir('pagos');
   const [cuotas, setCuotas] = useState<any[]>([]);
   const [familias, setFamilias] = useState<any[]>([]);
@@ -172,6 +172,12 @@ export default function AdminPagos() {
   }, [filtradas, calcular, configLista]);
 
   async function aprobar(c: any) {
+    // Sin los porcentajes el cálculo da el monto base, y la cuota vencida
+    // quedaría saldada sin su recargo.
+    if (!configLista) {
+      toast.error('Todavía no se cargaron los recargos. Actualizá la página antes de aprobar.');
+      return;
+    }
     setProcesando(c.id);
 
     // Lo que entra en caja se calcula con el recargo vigente y se guarda en
@@ -455,6 +461,13 @@ export default function AdminPagos() {
         </div>
       )}
 
+      {errorConfig && (
+        <Hint tone="warn">
+          No se pudieron cargar los recargos: los importes pendientes se ven sin
+          recargo y no se puede aprobar. Actualizá la página.
+        </Hint>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Cobrado" value={money(resumen.montoCobrado)}
@@ -682,7 +695,7 @@ export default function AdminPagos() {
                       <Button
                         size="sm"
                         variant="success"
-                        disabled={procesando === c.id}
+                        disabled={procesando === c.id || !configLista}
                         onClick={() => aprobar(c)}
                       >
                         {procesando === c.id ? 'Aprobando…' : 'Aprobar'}
@@ -749,7 +762,7 @@ export default function AdminPagos() {
                   <Button variant="outline" onClick={() => setARechazar(aVer)}>
                     <XCircle className="h-4 w-4" />Rechazar
                   </Button>
-                  <Button variant="success" disabled={procesando === aVer.id} onClick={() => aprobar(aVer)}>
+                  <Button variant="success" disabled={procesando === aVer.id || !configLista} onClick={() => aprobar(aVer)}>
                     <CheckCircle2 className="h-4 w-4" />
                     {procesando === aVer.id ? 'Aprobando…' : 'Aprobar pago'}
                   </Button>

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { udb } from '@/lib/userQuery';
+import { useConfigCuotas } from '@/lib/useConfigCuotas';
 import { Card, CardContent } from '@/components/ui/card';
 import { Users, DollarSign, Clock, CheckCircle, AlertCircle, Calendar, Image } from 'lucide-react';
 import Link from 'next/link';
@@ -10,6 +11,7 @@ export default function SocioBenefactorDashboard() {
   const [hijos, setHijos] = useState<any[]>([]);
   const [cuotas, setCuotas] = useState<any[]>([]);
   const [notifs, setNotifs] = useState<any[]>([]);
+  const { calcular, listo } = useConfigCuotas();
 
   useEffect(() => {
     udb.select('perfiles', '*', undefined, { single: true }).then(({ data }) => setPerfil(data));
@@ -21,8 +23,16 @@ export default function SocioBenefactorDashboard() {
 
   const cuotasPendientes = cuotas.filter(c => c.estado === 'pendiente');
   const cuotasPagadas = cuotas.filter(c => c.estado === 'pagada');
-  const totalPagado = cuotasPagadas.reduce((s: number, c: any) => s + Number(c.monto), 0);
-  const totalPendiente = cuotasPendientes.reduce((s: number, c: any) => s + Number(c.monto), 0);
+  // Los mismos números que en Mis cuotas: lo pagado es lo que entró y lo
+  // pendiente es lo que hay que pagar hoy, con el recargo que corresponda.
+  const totalPagado = cuotasPagadas.reduce(
+    (s: number, c: any) => s + (Number(c.monto_pagado) > 0 ? Number(c.monto_pagado) : Number(c.monto)),
+    0
+  );
+  const totalPendiente = cuotasPendientes.reduce(
+    (s: number, c: any) => s + calcular(Number(c.monto), Number(c.mes), Number(c.anio), c.vencimiento_override, Number(c.beca_porcentaje)).total,
+    0
+  );
 
   return (
     <div className="space-y-8">
@@ -51,7 +61,7 @@ export default function SocioBenefactorDashboard() {
           <AlertCircle className="h-6 w-6 mb-2 text-amber-200" />
           <p className="text-sm text-amber-200">Pendientes</p>
           <p className="text-3xl font-extrabold mt-1">{cuotasPendientes.length}</p>
-          <p className="text-xs text-amber-300 mt-1">${totalPendiente.toLocaleString('es-AR')}</p>
+          <p className="text-xs text-amber-300 mt-1">{listo ? `$${totalPendiente.toLocaleString('es-AR')}` : '…'}</p>
         </div>
         <div className="rounded-2xl bg-gradient-to-br from-violet-600 to-purple-700 p-5 text-white shadow-lg shadow-violet-500/20 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-6 translate-x-6" />
